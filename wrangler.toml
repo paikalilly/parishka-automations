@@ -1,0 +1,22 @@
+name = "parishka-automations-api"
+main = "worker/index.mjs"
+compatibility_date = "2026-12-30"
+workers_dev = false
+preview_urls = false
+
+# Cloudflare route forwards just the API namespace. GitHub Pages serves the rest.
+[[routes]]
+pattern = "automations.parishka.com/api/*"
+zone_name = "parishka.com"
+
+[vars]
+PUBLIC_HOST = "automations.parishka.com"
+EXPECTED_DESTINATION = "parishka • thoughts"
+# The following two values are not secrets, but replace the placeholders locally.
+ACCESS_TEAM_DOMAIN = "https://REPLACE_TEAM.cloudflareaccess.com"
+ACCESS_AUD = "REPLACE_ACCESS_APPLICATION_AUD"
+# Set ALLOWED_EMAIL and CONTROL_TOKEN as encrypted Worker secrets, not here.
+
+[[services]]
+binding = "INBOX_WORKER"
+service = "todoist-inbox-notion"

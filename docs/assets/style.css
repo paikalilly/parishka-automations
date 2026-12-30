@@ -1,0 +1,121 @@
+/* Adapted from Parishka's supplied dreamscape-consolidated.css.
+   One reading-style surface; colours have semantic roles.
+   Black Kiyrand is reserved for the page title. */
+@font-face {font-family:"Dreamscape Poppins";src:url("./fonts/poppins-regular.ttf") format("truetype");font-style:normal;font-weight:400;font-display:swap}
+@font-face {font-family:"Dreamscape Poppins";src:url("./fonts/poppins-semibold.ttf") format("truetype");font-style:normal;font-weight:600;font-display:swap}
+@font-face {font-family:"Dreamscape Poppins";src:url("./fonts/poppins-italic.ttf") format("truetype");font-style:italic;font-weight:400;font-display:swap}
+@font-face {font-family:"Dreamscape Black Kiyrand";src:local("Black Kiyrand"),url("./fonts/black-kiyrand.ttf") format("truetype");font-style:normal;font-weight:400;font-display:swap}
+:root {
+  color-scheme:dark;
+  --background-primary:#232323;
+  --text-normal:#ece8e1;
+  --text-muted:#b9b9b9;
+  --title-gradient:linear-gradient(90deg,#e54fc0,#a252ed 30%,#6746f8 65%,#43a8f3);
+  --link:#d5b2ea;
+  --action:#8bcfd2;
+  --rule:color-mix(in srgb,var(--text-muted) 38%,transparent);
+  --faint-rule:color-mix(in srgb,var(--text-muted) 20%,transparent);
+  --wash:color-mix(in srgb,var(--text-muted) 7%,transparent);
+  --success:#8bcfd2;
+  --error:#f0b0c6;
+  --action-ink:#232323;
+  --body-font:"Dreamscape Poppins",sans-serif;
+  --display-font:"Dreamscape Black Kiyrand",Georgia,serif;
+}
+:root[data-theme=light] {
+  color-scheme:light;
+  --background-primary:#ece8e1;
+  --text-normal:#232323;
+  --text-muted:#484848;
+  --title-gradient:linear-gradient(90deg,#b42682,#9636c8 30%,#7039cf 65%,#315fc9);
+  --link:#8d387c;
+  --action:#21656b;
+  --success:#21656b;
+  --error:#973960;
+  --action-ink:#ece8e1;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:22px;background:var(--background-primary)}
+body{margin:0;background:var(--background-primary);color:var(--text-normal);font:400 16px/1.8 var(--body-font)}
+button,input{font:inherit}
+button,a{touch-action:manipulation}
+button{border:1px solid var(--rule);border-radius:0;background:transparent;color:var(--text-normal);min-height:44px;padding:10px 17px;cursor:pointer;font-size:13px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;line-height:1.5}
+button:hover:not(:disabled){border-color:var(--action);color:var(--action)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:var(--action);border-color:var(--action);color:var(--action-ink)}
+button.primary:hover:not(:disabled){background:color-mix(in srgb,var(--action) 88%,var(--background-primary));color:var(--action-ink)}
+button.text-button{border:none;color:var(--text-muted);padding:7px 0;font-size:13px;min-height:44px}
+button.text-button:hover:not(:disabled){color:var(--action)}
+:focus-visible{outline:2px solid var(--action);outline-offset:3px}
+a{color:var(--link);text-decoration-thickness:1px;text-underline-offset:.2em}
+h1,h2,h3,p,dl,dd{margin:0}
+h2,h3{font-family:var(--body-font);font-weight:600;line-height:1.45;color:var(--text-normal)}
+h2{font-size:1.5rem;letter-spacing:-.02em}
+h3{font-size:1.0625rem}
+[hidden]{display:none!important}
+.muted{color:var(--text-muted);font-size:14px}
+.site-header{border-bottom:1px solid var(--faint-rule)}
+.header-inner{max-width:1000px;margin:0 auto;padding:11px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.wordmark{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.12em}
+.page{max-width:780px;margin:0 auto;padding:42px 30px 72px}
+.page-title{font:400 clamp(42px,7vw,56px)/1.4 var(--display-font);letter-spacing:.015em;text-align:center;max-width:100%;width:fit-content;margin:0 auto 20px;color:var(--link)}
+@supports (background-clip:text){.page-title{background-image:var(--title-gradient);background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent}}
+.page-title::selection{-webkit-text-fill-color:var(--text-normal);color:var(--text-normal)}
+.module-nav{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:22px;padding:0 0 17px;border-bottom:1px solid var(--rule);margin-bottom:38px}
+.module-nav a{font-size:13px;letter-spacing:.07em;text-transform:uppercase;text-decoration:none;color:var(--text-muted);padding:5px 0;border-bottom:1px solid transparent}
+.module-nav a:hover,.module-nav a.selected{color:var(--link);border-color:var(--link)}
+.section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.section-heading .muted{margin-top:7px}
+.status{white-space:nowrap;font-size:13px;color:var(--text-muted);line-height:1.6;padding-top:3px}
+.status[data-state=ready],.status[data-state=running]{color:var(--action)}
+.status[data-state=error]{color:var(--error)}
+.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:30px 0 13px}
+.metric .label{display:block;font-weight:400;font-size:13px;color:var(--text-muted)}
+.metric output{font-size:clamp(29px,6vw,43px);font-weight:400;line-height:1.35;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--text-normal);display:block;margin-top:4px}
+.progress{height:3px;background:var(--faint-rule);overflow:hidden}
+.progress span{display:block;background:var(--action);height:100%;width:0;transition:width .2s}
+.progress-caption{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;font-size:13px;color:var(--text-muted);margin-top:7px}
+.action-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:21px 0 0}
+.rule-note{font-size:13px;color:var(--text-muted);margin-top:11px}
+.notice{margin-top:16px;padding:11px 15px;border-left:2px solid var(--action);background:var(--wash);color:var(--text-normal);font-size:14px;overflow-wrap:anywhere}
+.notice[data-kind=error]{border-color:var(--error);color:var(--error)}
+.notice[data-kind=ok]{border-color:var(--success)}
+.preview-section{margin-top:32px;border-top:1px solid var(--rule);padding-top:23px}
+.small-heading>span{font-size:13px}
+.route{display:grid;grid-template-columns:1fr 1.3fr;gap:22px;margin:15px 0 18px}
+.route dt{font-size:13px;color:var(--text-muted)}
+.route dd{font-size:15px;color:var(--text-normal);overflow-wrap:anywhere}
+.preview-list{padding:0;list-style:none;margin:0;font-size:15px}
+.preview-list li{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-top:1px solid var(--faint-rule);padding:10px 0}
+.preview-list li span:first-child{overflow-wrap:anywhere}
+.preview-list li span:last-child{color:var(--text-muted);font-size:13px;white-space:nowrap}
+.preview-list li.empty{color:var(--text-muted)}
+.log-section{border-top:1px solid var(--rule);margin-top:22px;padding:17px 0}
+.log-section summary{cursor:pointer;color:var(--text-normal);font-weight:600;font-size:15px}
+.log-section summary .muted{font-weight:400;float:right}
+.log{max-height:280px;overflow:auto;margin-top:13px;scrollbar-color:var(--rule) transparent}
+.log-row{display:grid;grid-template-columns:86px 1fr;gap:15px;align-items:baseline;font-size:14px;padding:8px 0;border-bottom:1px solid var(--faint-rule);overflow-wrap:anywhere}
+.log-row time{font-size:13px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.log-row[data-kind=error]{color:var(--error)}
+.other-module{border-top:1px solid var(--rule);margin-top:38px;padding:28px 0 0}
+.other-module p{margin:10px 0 14px;max-width:680px}
+.demo-note{padding:9px 12px;background:var(--wash);font-size:13px;color:var(--text-muted);margin-bottom:24px}
+dialog{color:var(--text-normal);background:var(--background-primary);border:1px solid var(--rule);width:min(490px,calc(100% - 34px));padding:27px}
+dialog::backdrop{background:#101010b9}
+dialog p{margin-top:12px}
+@media(max-width:560px){
+ .header-inner{padding:6px 20px}
+ .page{padding:28px 20px 60px}
+ .module-nav{margin-bottom:30px;gap:17px}
+ .section-heading{flex-wrap:wrap;gap:4px}
+ .overview{gap:12px;margin-top:24px}
+ .metric .label{font-size:12px}
+ .metric output{font-size:32px}
+ .route{grid-template-columns:1fr;gap:10px}
+ .action-row{gap:8px}
+ .action-row button{flex:1;min-width:110px;padding-inline:12px}
+ .preview-list li{align-items:flex-start}
+ .log-row{grid-template-columns:70px 1fr;gap:8px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.progress span{transition:none}}
+@media(forced-colors:active){.page-title{background:none;color:CanvasText;-webkit-text-fill-color:currentColor}}

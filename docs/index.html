@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Personal automation control centre">
+  <title>Automations · Parishka</title>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script type="module" src="./assets/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="wordmark">Parishka</span>
+      <button id="theme" class="text-button" type="button">Light mode</button>
+    </div>
+  </header>
+  <main class="page">
+    <h1 class="page-title">Automations</h1>
+    <nav class="module-nav" aria-label="Automations">
+      <a href="#inbox" class="selected" aria-current="page">Inbox transfer</a>
+      <a href="#thought-sync">Thought sync</a>
+    </nav>
+    <p id="local-demo" class="demo-note" hidden>Local demonstration · no live services connected.</p>
+    <section id="inbox" aria-labelledby="module-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="module-title">Todoist Inbox to Notion</h2>
+          <p class="muted">Create entries in Notion and move the original tasks out of the Inbox.</p>
+        </div>
+        <span id="status" class="status">Not checked</span>
+      </div>
+
+      <div class="overview" aria-label="Transfer progress">
+        <div class="metric">
+          <span class="label">Remaining in Inbox</span>
+          <output id="remaining">—</output>
+        </div>
+        <div class="metric">
+          <span class="label">Moved this run</span>
+          <output id="moved">0</output>
+        </div>
+        <div class="metric">
+          <span class="label">Progress</span>
+          <output id="percent">—</output>
+        </div>
+      </div>
+      <div id="progress" class="progress" role="progressbar" aria-label="Transfer progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div>
+      <div class="progress-caption"><span id="progress-label">Preview the Inbox to begin.</span><span id="progress-count" class="muted"></span></div>
+
+      <div class="action-row">
+        <button id="preview" class="primary" type="button">Preview Inbox</button>
+        <button id="one" type="button" disabled>Import one</button>
+        <button id="all" type="button" disabled>Import all</button>
+        <button id="stop" type="button" hidden>Stop after current</button>
+      </div>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <p class="rule-note">Manual only. Runs one request at a time and stops if a response is uncertain.</p>
+
+      <div class="preview-section">
+        <div class="section-heading small-heading">
+          <h3>Inbox preview</h3>
+          <span id="last-check" class="muted"></span>
+        </div>
+        <dl class="route">
+          <div><dt>Source</dt><dd>Todoist Inbox</dd></div>
+          <div><dt>Destination</dt><dd id="destination">Notion Thought Tracker + Todoist project</dd></div>
+        </dl>
+        <ul id="preview-list" class="preview-list"><li class="empty">No preview loaded.</li></ul>
+      </div>
+      <details class="log-section" id="log-section">
+        <summary>Operation log <span id="log-count" class="muted">0 entries</span></summary>
+        <div id="log" class="log" role="log" aria-live="polite"><p class="muted">No operations recorded in this session.</p></div>
+        <button id="clear-log" class="text-button" type="button" disabled>Clear log</button>
+      </details>
+    </section>
+    <section id="thought-sync" class="other-module" aria-labelledby="thought-title">
+      <h2 id="thought-title">Thought sync</h2>
+      <p>Two-way comparison between Todoist and Notion is a separate workflow. It is not connected to this Inbox Worker.</p>
+      <a href="./thought-sync-preview.html">Open offline preview</a>
+    </section>
+  </main>
+  <dialog id="confirm">
+    <h2 id="confirm-title">Confirm transfer</h2>
+    <p id="confirm-text"></p>
+    <div class="action-row">
+      <button id="cancel" type="button">Cancel</button>
+      <button id="confirm-run" class="primary" type="button">Start transfer</button>
+    </div>
+  </dialog>
+</body>
+</html>

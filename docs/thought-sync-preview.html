@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thought sync · Offline preview</title><link rel="stylesheet" href="./assets/style.css">
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#1e1d25;background:#f5f5f7;line-height:1.45;font-size:15px}
+*{box-sizing:border-box}body{margin:0}main{max-width:1150px;margin:auto;padding:34px 26px 60px}header{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:22px}
+h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:-.8px;font-weight:650}h2{font-size:17px;font-weight:650}h3{font-size:14px;font-weight:650}
+.subtle,.muted{color:#6a6875;font-size:13px}.mode{background:#ebe8f4;color:#57466f;border:1px solid #ddd6ee;padding:5px 10px;border-radius:6px;white-space:nowrap;font-size:12px}
+.card{background:#fff;border:1px solid #e0dfe7;border-radius:13px;padding:18px;margin-bottom:16px}button,select,input{font:inherit}button{cursor:pointer;border:1px solid #d5d2df;border-radius:8px;background:white;color:#26232d;padding:10px 14px;font-weight:550;min-height:40px}
+button:hover{background:#f3f0f8}button.primary{background:#594182;color:white;border-color:#594182}button.primary:hover{background:#48336c}button:disabled{opacity:.5;cursor:default}button.active{background:#eae4f5;border-color:#baa9d2;color:#4a386c}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #a38fc5;outline-offset:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.statusline{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.info{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:17px 0}.stat{background:#f8f7fa;border-radius:9px;padding:13px 12px}.stat b{display:block;font-size:26px;line-height:1.12;font-weight:600}.stat span{font-size:12px;color:#6a6875}.connect{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+input[type=password],select{border:1px solid #d5d2df;border-radius:8px;min-height:40px;padding:8px 10px;background:#fff;color:#25222c}input[type=password]{flex:1;min-width:180px}
+.filter{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.filter button{font-size:13px;min-height:36px;padding:7px 11px}
+.table-wrap{overflow:auto;border:1px solid #e6e3eb;border-radius:8px}table{border-collapse:collapse;width:100%;table-layout:fixed;min-width:690px}th,td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #eeecf1;overflow-wrap:anywhere}th{font-size:12px;color:#615f6b;background:#f9f8fb;font-weight:600}tbody tr:last-child td{border-bottom:0}td{font-size:14px}td:nth-child(1),th:nth-child(1){width:46px;text-align:center}td:nth-child(2),th:nth-child(2),td:nth-child(3),th:nth-child(3){width:29%}td:nth-child(4),th:nth-child(4){width:21%}
+.state{display:inline-block;font-size:11px;border-radius:5px;padding:2px 6px;background:#eae8f0;color:#5a5368;margin-bottom:5px}.state.conflict,.state.duplicate,.state.blocked{background:#f8e9d4;color:#79530f}.state.matched{background:#e7f0e9;color:#285b36}.state.missing{background:#f3e6e5;color:#9b504b}.state.pull,.state.push,.state.new-pull,.state.new-push{background:#ebe6f5;color:#574073}
+td select{width:100%;font-size:12px;min-height:32px;padding:4px 5px}input[type=checkbox]{height:17px;width:17px;accent-color:#594182}
+.record-name{font-weight:530}.record-meta{display:block;font-size:12px;color:#706d7a;margin-top:5px}.reason{font-size:12px;color:#6d6876;margin:0 0 6px}.empty{padding:24px;text-align:center;color:#6a6875;font-size:13px}.apply{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px}
+.link-fields{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-top:12px}.link-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6a6875}.link-fields select{min-width:0;width:100%}
+.log-row{display:grid;grid-template-columns:145px 100px 1fr;gap:10px;font-size:12px;padding:10px 0;border-bottom:1px solid #eeecf1}.log-row:last-child{border:0}
+.notice{padding:12px 14px;border-radius:8px;background:#f0edf5;font-size:13px;color:#493b5f;margin:12px 0}.notice.error{background:#fae9e5;color:#903e32}.notice.ok{background:#e6f0e9;color:#275b38}
+@media(max-width:680px){main{padding:20px 13px 40px}.card{padding:14px}.info{grid-template-columns:repeat(2,1fr)}.link-fields{grid-template-columns:1fr}.log-row{grid-template-columns:90px 72px 1fr}header{gap:10px}.mode{font-size:11px}
+.table-wrap{overflow:visible;border:0}table,tbody{display:block;min-width:0}thead{display:none}tbody tr{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr);gap:8px;border:1px solid #e6e3eb;border-radius:9px;margin-bottom:10px;padding:10px}tbody tr td:nth-child(n){width:auto;border:0;padding:2px;text-align:left;min-width:0}td:nth-child(1){grid-row:1 / 3}td:nth-child(2):before,td:nth-child(3):before{display:block;font-size:10px;color:#6d6876;margin-bottom:5px}td:nth-child(2):before{content:"TODOIST"}td:nth-child(3):before{content:"NOTION"}td:nth-child(4){grid-column:2}td:nth-child(5){grid-column:3}td.empty{grid-column:1/-1}}
+
+</style>
+<style>
+:root {font-family:"Dreamscape Poppins",sans-serif;font-size:16px;color:var(--text-normal);background:var(--background-primary)}
+body{background:var(--background-primary);color:var(--text-normal)}
+main{max-width:900px;padding:30px 24px 50px}
+.demo-banner{color:var(--text-muted);font-size:13px;letter-spacing:.05em;margin-bottom:26px}
+.card{background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;padding:22px 0;margin:0}
+header{margin-bottom:18px}
+h1{font-family:"Dreamscape Black Kiyrand",Georgia,serif;font-size:40px;font-weight:400;color:var(--link)}
+h2,h3{color:var(--text-normal);font-family:"Dreamscape Poppins",sans-serif}
+.subtle,.muted,.record-meta,.reason,.empty,.stat span,.log-row,.link-fields label{color:var(--text-muted)}
+button,button.primary,button.active,select,input[type=password]{border-radius:0;background:transparent;color:var(--text-normal);border-color:var(--rule)}
+button.primary,button.active{border-color:var(--action);color:var(--action)}
+button:hover,button.primary:hover{background:var(--wash);color:var(--action)}
+.stat{background:transparent;border-radius:0;border-bottom:1px solid var(--rule)}
+.mode,.notice,.state{border:0;border-radius:0;background:var(--wash);color:var(--text-muted)}
+.notice.ok,.state.matched{color:var(--action);background:var(--wash)}
+.notice.error,.state.conflict,.state.duplicate,.state.blocked{color:var(--error);background:var(--wash)}
+.table-wrap,table,tbody tr,td,th,.log-row{border-color:var(--faint-rule);border-radius:0}
+th{background:var(--wash);color:var(--text-muted)}
+.record-name{color:var(--text-normal)}
+input[type=checkbox]{accent-color:var(--action)}
+</style></head>
+<body><main><p class="demo-banner">OFFLINE PROTOTYPE · FICTIONAL RECORDS ONLY · <a href="./index.html">Back to Automations</a></p>
+<header><div><h1>Thought sync</h1><p class="subtle">parishka • thoughts &nbsp;↔&nbsp; Thought Tracker</p></div><span class="mode" id="mode">Manual only</span></header>
+
+<section class="card">
+<div class="statusline"><div><h2>Connection and comparison</h2><p class="muted" id="last">No comparison run yet.</p></div><button class="primary" id="compare">Compare</button></div>
+<div class="info"><div class="stat"><b id="todoCount">—</b><span>Todoist records</span></div><div class="stat"><b id="notionCount">—</b><span>Notion records</span></div><div class="stat"><b id="linkCount">—</b><span>Linked pairs</span></div><div class="stat"><b id="reviewCount">—</b><span>Need review</span></div></div>
+<div class="muted">Writable: title, completion. Dates, status and recurrence are shown for context only. No scheduled runs or deletion.</div>
+<div id="notice" role="status" aria-live="polite"></div>
+</section>
+<section class="card"><div class="statusline"><h2>Review changes</h2><span class="muted">Select up to five operations</span></div>
+<div class="filter" role="group" aria-label="Filter comparison"><button data-filter="all" class="active">All</button><button data-filter="pull">Pull to Notion</button><button data-filter="push">Push to Todoist</button><button data-filter="review">Conflicts &amp; duplicates</button><button data-filter="matched">Matched</button></div>
+<div class="table-wrap"><table><thead><tr><th aria-label="Select">Use</th><th>Todoist</th><th>Notion</th><th>Finding</th><th>Action</th></tr></thead><tbody id="rows"><tr><td colspan="5" class="empty">Run Compare to see proposed changes.</td></tr></tbody></table></div>
+<div class="apply"><span class="muted" id="selection">0 selected</span><div class="actions"><button id="clear">Clear selection</button><button class="primary" id="apply" disabled>Apply selected</button></div></div>
+</section>
+<section class="card"><h2>Link existing records</h2><p class="muted">Pair two records by ID without updating either. Different values will appear as a conflict next time.</p>
+<div class="link-fields"><label>Unlinked Todoist task<select id="linkT"><option value="">Choose a task</option></select></label><label>Unlinked Notion row<select id="linkN"><option value="">Choose a row</option></select></label><button id="link">Link pair</button></div></section>
+<section class="card"><div class="statusline"><h2>Operation log</h2><button id="refresh">Refresh log</button></div><div id="logs"><p class="empty">No operations loaded.</p></div></section>
+</main>
+<script>
+(() => {
+"use strict";
+const demo = true;
+const $ = id=>document.getElementById(id);
+let data=null, selected=new Map(), filter="all", busy=false, logs=[];
+const sampleT=(id,title,done=false,schedule=null)=>({id,title,done,schedule,recurring:false,parent:null,hasChildren:false,project:"demo"});
+const sampleN=(id,title,done=false,schedule=null,status="processing")=>({id,title,done,schedule,status,revision:"demo"});
+let sampleRows=[
+ {key:"p1",status:"pull",t:sampleT("t1","Review technical drawing notes"),n:sampleN("n1","Review drawing notes"),options:["pull","push"],preferred:"pull",reason:"Todoist title changed."},
+ {key:"p2",status:"push",t:sampleT("t2","Prepare correspondence"),n:sampleN("n2","Prepare supervisor correspondence"),options:["pull","push"],preferred:"push",reason:"Notion title changed."},
+ {key:"p3",status:"conflict",t:sampleT("t3","Read archival notes"),n:sampleN("n3","Organise archived notes"),options:["pull","push"],reason:"Both records changed. Choose a direction."},
+ {key:"t4",status:"new-pull",t:sampleT("t4","Sketch a materials study"),n:null,options:["pull"],preferred:"pull",reason:"Create a new Thought Tracker row."},
+ {key:"n5",status:"new-push",t:null,n:sampleN("n5","Review site sketches"),options:["push"],preferred:"push",reason:"Create a new Todoist task."},
+ {key:"d1",status:"duplicate",t:sampleT("t6","Read research notes"),n:null,options:[],reason:"Identical normalised title. Link manually."},
+ {key:"d2",status:"duplicate",t:null,n:sampleN("n6","Read research notes"),options:[],reason:"Identical normalised title. Link manually."},
+ {key:"p4",status:"matched",t:sampleT("t7","Update material palette",true),n:sampleN("n7","Update material palette",true),options:[],reason:"Mapped fields agree."}
+].map(r=>({...r,fingerprint:r.key}));
+const sampleData=()=>({rows:sampleRows,comparedAt:new Date().toISOString(),counts:{todoist:sampleRows.filter(r=>r.t).length,notion:sampleRows.filter(r=>r.n).length,linked:sampleRows.filter(r=>r.t&&r.n).length},
+ unlinked:{todoist:sampleRows.filter(r=>r.t&&!r.n).map(r=>r.t),notion:sampleRows.filter(r=>r.n&&!r.t).map(r=>r.n)}});
+const say=(text,type="")=>{const n=$("notice");n.textContent=text;n.className=text?"notice "+type:"";};
+async function api(){throw Error("Offline preview only.");}
+const labels={pull:"Pull to Notion",push:"Push to Todoist","new-pull":"New in Todoist","new-push":"New in Notion",matched:"Matched",conflict:"Conflict",duplicate:"Possible duplicate",blocked:"Blocked",missing:"Missing record"};
+const append=(parent,tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;parent.append(el);return el};
+const count=() => { $("selection").textContent=selected.size+" selected";$("apply").disabled=busy||selected.size<1||selected.size>5; };
+const matches=r=>filter==="all"||filter==="matched"&&r.status==="matched"||filter==="review"&&["conflict","duplicate","blocked","missing"].includes(r.status)||filter==="pull"&&r.preferred==="pull"||filter==="push"&&r.preferred==="push";
+function renderRecord(cell,r){if(!r){append(cell,"span","—","muted");return;}append(cell,"div",r.title,"record-name");append(cell,"span",(r.done?"Resolved":"Open")+(r.schedule?" · "+r.schedule:"")+(r.recurring?" · recurring":"")+(r.status?" · "+r.status:""),"record-meta");}
+function render(){
+ const target=$("rows");target.replaceChildren();
+ const rows=(data?.rows||[]).filter(matches);
+ if(!rows.length){const tr=append(target,"tr");const td=append(tr,"td",data?"No records in this view.":"Run Compare to see proposed changes.","empty");td.colSpan=5;}
+ for(const r of rows){
+  const tr=append(target,"tr"), checkCell=append(tr,"td"),box=append(checkCell,"input");box.type="checkbox";box.disabled=!r.options.length||busy;box.checked=selected.has(r.key);box.setAttribute("aria-label","Select "+(r.t?.title||r.n?.title||r.key));
+  renderRecord(append(tr,"td"),r.t);renderRecord(append(tr,"td"),r.n);
+  const finding=append(tr,"td");append(finding,"span",labels[r.status]||r.status,"state "+r.status);append(finding,"p",r.reason,"reason");
+  const act=append(tr,"td");let select=null;
+  if(r.options.length){
+   select=append(act,"select");select.setAttribute("aria-label","Direction for "+(r.t?.title||r.n?.title));select.disabled=busy;
+   append(select,"option","Choose direction").value="";
+   for(const opt of r.options)append(select,"option",opt==="pull"?"Todoist → Notion":"Notion → Todoist").value=opt;
+   select.value=selected.get(r.key)?.action||r.preferred||"";
+   select.addEventListener("change",()=>{if(!select.value){selected.delete(r.key);box.checked=false;}else if(box.checked){selected.set(r.key,{key:r.key,action:select.value,fingerprint:r.fingerprint});}count();});
+  }else append(act,"span","No write","muted");
+  box.addEventListener("change",()=>{if(!box.checked){selected.delete(r.key);}else if(!select?.value){box.checked=false;say("Choose a direction for this conflict before selecting it.");}
+   else if(selected.size>=5){box.checked=false;say("Maximum five operations per run.");}else selected.set(r.key,{key:r.key,action:select.value,fingerprint:r.fingerprint});count();});
+ }
+ for(const [id,items,label] of [["linkT",data?.unlinked.todoist,"Choose a task"],["linkN",data?.unlinked.notion,"Choose a row"]]){
+  const el=$(id),old=el.value;el.replaceChildren();append(el,"option",label).value="";
+  for(const item of items||[])append(el,"option",item.title+" · "+item.id.slice(-6)).value=item.id;
+  if([...el.options].some(x=>x.value===old))el.value=old;
+ }
+ $("todoCount").textContent=data?.counts.todoist??"—";$("notionCount").textContent=data?.counts.notion??"—";$("linkCount").textContent=data?.counts.linked??"—";$("reviewCount").textContent=data?data.rows.filter(r=>r.status!=="matched").length:"—";
+ count();
+}
+async function work(fn){if(busy)return;busy=true;for(const id of ["compare","refresh","link","clear"])$(id).disabled=true;render();try{await fn();}catch(e){say(e.message,"error");}finally{busy=false;for(const id of ["compare","refresh","link","clear"])$(id).disabled=false;render();}}
+async function updateLog(){
+ if(!demo){const s=await api("status");logs=s.logs;if(s.locked)say("A write lock exists; review the log before proceeding.","error");}
+ const el=$("logs");el.replaceChildren();
+ if(!logs.length){append(el,"p","No operations recorded.","empty");return;}
+ for(const l of logs){const r=append(el,"div",undefined,"log-row");append(r,"span",new Date(l.started_at).toLocaleString());append(r,"span",l.state+" · "+l.kind);append(r,"span",l.detail||"Pending");}
+}
+async function compare(){data=demo?sampleData():await api("compare");selected.clear();$("last").textContent="Last compared: "+new Date(data.comparedAt).toLocaleString();render();}
+$("compare").onclick=()=>work(async()=>{await compare();say(demo?"Demo comparison. Nothing is connected.":"Comparison complete. No records changed.","ok");});
+$("refresh").onclick=()=>work(updateLog);
+document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("active",x===b));render();});
+$("clear").onclick=()=>{selected.clear();render();};
+$("apply").onclick=()=>{const choices=[...selected.values()];if(!choices.length||choices.length>5)return;
+ const review=choices.map(c=>{const r=data.rows.find(x=>x.key===c.key);return (c.action==="pull"?"Todoist → Notion: ":"Notion → Todoist: ")+(c.action==="pull"?r.t.title:r.n.title);}).join("\n");
+ if(!confirm((demo?"Simulate":"Apply")+" "+choices.length+" selected operations?\n"+review+"\nOnly the shown title and completion fields will change."))return;
+ work(async()=>{
+  let answer;
+  if(demo){for(const c of choices){const r=sampleRows.find(r=>r.key===c.key);if(c.action==="pull")r.n={...sampleN(r.n?.id||"n-demo-"+r.key,r.t.title,r.t.done),schedule:r.n?.schedule??null};else r.t={...sampleT(r.t?.id||"t-demo-"+r.key,r.n.title,r.n.done),schedule:r.t?.schedule??null};r.status="matched";r.options=[];r.reason="Demo change confirmed";r.preferred=null;}
+   answer={results:choices.map(x=>({key:x.key,state:"done",message:"Simulated"})),notAttempted:0};logs.unshift({started_at:new Date().toISOString(),state:"done",kind:"demo apply",detail:"Simulated "+choices.length+" selected changes."});
+  }else answer=await api("apply","POST",{selected:choices});
+  selected.clear();const done=answer.results.filter(r=>r.state==="done").length;
+  say(done+" of "+choices.length+(demo?" simulated. ":" verified. ")+answer.results.filter(r=>r.state!=="done").map(r=>r.message).join(" ")+(answer.notAttempted?" "+answer.notAttempted+" not attempted.":""),done===choices.length?"ok":"error");
+  try{await compare();await updateLog();}catch(e){data=null;say("Apply returned results, but refresh failed. Compare again before making changes. "+e.message,"error");}
+ });
+};
+$("link").onclick=()=>{const t=data?.unlinked.todoist.find(r=>r.id===$("linkT").value),n=data?.unlinked.notion.find(r=>r.id===$("linkN").value);if(!t||!n){say("Select both records first.","error");return;}
+ if(!confirm("Link these records without changing either app?\n"+t.title+"\n"+n.title))return;
+ work(async()=>{
+  if(demo){sampleRows=sampleRows.filter(r=>r.t?.id!==t.id&&r.n?.id!==n.id);const equal=t.title===n.title&&t.done===n.done;sampleRows.push({key:"linked-"+t.id,status:equal?"matched":"conflict",t,n,options:equal?[]:["pull","push"],reason:"Demo pair linked.",fingerprint:"linked-"+t.id});logs.unshift({started_at:new Date().toISOString(),state:"done",kind:"demo link",detail:"Simulated link."});}
+  else await api("link","POST",{todoist_id:t.id,notion_id:n.id,todoist_snapshot:JSON.stringify(t),notion_snapshot:JSON.stringify(n)});
+  say(demo?"Demo pair linked.":"Pair linked. Neither external record was edited.","ok");await compare();await updateLog();
+ });
+};
+if(demo){$("mode").textContent="Demo · no live data";compare();say("Illustrative data only. Try each control without touching your accounts.");}else render();
+})();
+</script>
+</body></html>
