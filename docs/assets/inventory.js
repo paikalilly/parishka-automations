@@ -5,6 +5,19 @@ const dialog=get('rename-dialog'), input=get('new-name');
 const format=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',
   hour:'2-digit',minute:'2-digit',timeZone:'Africa/Johannesburg'});
 const date=value=>value?format.format(new Date(value)):'—';
+const zone='Africa/Johannesburg';
+const day=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:zone});
+const clock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:zone});
+const autoTitle=/^(?:(?:mon|tue|wed|thu|fri|sat|sun)\w*,?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{1,2},?\s+(?:\d{4},?\s+)?(?:at\s+)?\d{1,2}:\d{2}(?:\s*[ap]m)?$/i;
+const expanded=new Set();
+function stamp(parent,value){
+  if(!value){add(parent,'span','—');return}
+  const instant=new Date(value);
+  const time=add(parent,'time','');
+  time.dateTime=instant.toISOString();
+  add(time,'span',day.format(instant));
+  add(time,'span',clock.format(instant));
+}
 let rows=[], revision, filtered=false, editing, loading=false, saving=false;
 function add(parent,tag,text,cls) {
   const node=document.createElement(tag);
@@ -20,7 +33,7 @@ function preview(){
 function select(row){
   if(saving||loading)return;
   editing=row;
-  get('old-name').textContent=row.title+' · '+date(row.date);
+  get('old-name').textContent=date(row.date)+' SAST';
   input.value=row.title;
   preview();
   dialog.showModal();
@@ -34,7 +47,6 @@ function advice(row){
   if(row.summary==='0')missing.push('summary');
   const gap=missing.length?'Missing '+missing.join(' and ')+'.':'';
   if(row.absent)return ['Review the R2 copy', 'This meeting was absent from the last Fireflies scan. '+gap];
-  if(!issues)return ['Checks passed',''];
   if(/Duplicate|Check file names/i.test(issues))
     return ['Keep in Fireflies','Check for duplicate or mismatched file names in R2.'];
   if(!row.moved){
@@ -53,6 +65,44 @@ function advice(row){
     return ['Review in Fireflies',gap+' Check the meeting before removing the original.'];
   return ['Keep in Fireflies',issues+'. Check the archived files against the original.'];
 }
+function reason(row){
+  const issues=row.issues.join(' ');
+  if(row.absent)return 'R2 only';
+  if(/duplicate|file names/i.test(issues))return 'Names';
+  if(!row.moved)return 'Keep';
+  if(/duration/i.test(issues))return 'Length';
+  if(/playback/i.test(issues))return 'Audio';
+  if(row.transcript==='0'||row.summary==='0')return 'Text';
+  return 'Check';
+}
+function addReview(fragment,tr,row){
+  const review=add(tr,'td','','review');
+  if(!row.issues.length)return;
+  const button=add(review,'button',reason(row),'issue-toggle');
+  button.type='button';
+  const panel=add(fragment,'tr','','issue-row');
+  panel.id='review-'+row.id;
+  button.setAttribute('aria-controls',panel.id);
+  button.setAttribute('aria-label','Review '+date(row.date)+' · '+reason(row));
+  function show(open){
+    panel.hidden=!open;
+    button.setAttribute('aria-expanded',String(open));
+    if(open)expanded.add(row.id);
+    else expanded.delete(row.id);
+  }
+  show(expanded.has(row.id));
+  button.onclick=()=>show(panel.hidden);
+  const cell=add(panel,'td','');
+  cell.colSpan=6;
+  const [action,detail]=advice(row);
+  add(cell,'strong',action);
+  add(cell,'p',detail);
+  if(row.rename){
+    const rename=add(cell,'button','Rename R2 files','rename');
+    rename.type='button';
+    rename.onclick=()=>select(row);
+  }
+}
 function render(){
   const body=get('meetings');
   const anomalies=rows.filter(r=>r.issues.length);
@@ -61,16 +111,17 @@ function render(){
   get('all-rows').setAttribute('aria-pressed',String(!filtered));
   get('only-issues').setAttribute('aria-pressed',String(filtered));
   get('review-guide').textContent=filtered?
-    'Keep these originals while you review them. Open a meeting title to check it in Fireflies.':
-    'Each row is a meeting. Choose Anomalies to see what needs attention before you remove anything from Fireflies.';
+    'Keep these originals. Tap a pink label to see why.':
+    'Tap a meeting to open Fireflies or a pink label to review it.';
   const fragment=document.createDocumentFragment();
   for(const r of filtered?anomalies:rows){
     const tr=add(fragment,'tr','');
     const title=add(tr,'th','');
     title.scope='row';
-    add(title,'small',date(r.date)+' SAST');
-    if(/^\w{3,9} \d{1,2},\s*\d{1,2}:\d{2}/.test(r.title))add(title,'span','Title · ','title-prefix');
-    const name=add(title,r.absent?'span':'a',r.title);
+    const name=add(title,r.absent?'span':'a','','meeting');
+    const titleText=r.title.trim();
+    if(!autoTitle.test(titleText))add(name,'span',titleText,'meeting-title');
+    stamp(name,r.date);
     if(!r.absent){
       name.href='https://app.fireflies.ai/view/'+encodeURIComponent(r.id);
       name.target='_blank';
@@ -79,20 +130,15 @@ function render(){
     for(const key of ['recording','transcript','summary']){
       const value=r[key];
       const mark=add(tr,'td',value,'tick '+(value==='✓✓'?'matched':value==='0'?'missing':''));
-      mark.dataset.label=key;
       mark.setAttribute('aria-label',key+' '+({'✓✓':'matched in R2','0':'missing','✓':'in Fireflies','—':'unknown'}[value]));
     }
-    add(tr,'td',r.moved?date(r.moved)+(r.estimated?' (estimated)':''):'Unconfirmed','moved');
-    const [action,detail]=advice(r);
-    const review=add(tr,'td','','review');
-    add(review,'strong',action,r.issues.length?'issue':'matched-label');
-    if(detail)add(review,'p',detail);
-    if(r.rename){
-      const button=add(review,'button','Rename R2 files','rename');
-      button.type='button';
-      button.setAttribute('aria-label','Rename '+r.title);
-      button.onclick=()=>select(r);
-    }
+    const moved=add(tr,'td','','moved');
+    if(r.moved&&!r.estimated)stamp(moved,r.moved);
+    else if(r.moved){
+      moved.textContent='Saved';
+      moved.title='Both files are present. The original copy date is unknown.';
+    }else moved.textContent=r.issues.includes('MP3 pending')&&r.issues.includes('JSON pending')?'No':'—';
+    addReview(fragment,tr,r);
   }
   if(filtered&&!anomalies.length)add(add(fragment,'tr',''),'td','No anomalies in the saved inventory.').colSpan=6;
   body.replaceChildren(fragment);
@@ -102,12 +148,13 @@ for(const [id,show] of [['all-rows',false],['only-issues',true]]){
     filtered=show;
     render();
     table.scrollTop=0;
-    if(matchMedia('(max-width:760px)').matches)get('archive-panel').scrollIntoView({block:'start'});
+    if(matchMedia('(max-width:760px)').matches)get('review-guide').scrollIntoView({block:'start'});
   };
 }
 export async function refreshInventory(notice=''){
   if(loading||saving||dialog.open)return;
   loading=true;
+  get('scan-summary').textContent='Checking the saved inventory…';
   storage.textContent='Checking archived files…';
   if(!rows.length)coverage.textContent='Reading the saved scan time…';
   try{
@@ -125,10 +172,13 @@ export async function refreshInventory(notice=''){
     const time=new Intl.DateTimeFormat('en-GB',{timeStyle:'medium',timeZone:'Africa/Johannesburg'}).format(new Date());
     storage.textContent='R2 · Both files found for '+pairs+' of '+rows.length+' meetings at '+time+' SAST';
     coverage.textContent='Fireflies · Last scan '+date(data.through||data.scanned)+' SAST';
+    const scan=data.through||data.scanned;
+    get('scan-summary').textContent=pairs+'/'+rows.length+' in R2 · Last scan '+(scan?day.format(new Date(scan))+' '+clock.format(new Date(scan))+' SAST':'unknown');
     table.hidden=false;
     message.textContent=notice;
   }catch{
     storage.textContent='Could not check R2. Refresh to retry.';
+    get('scan-summary').textContent=storage.textContent;
     if(!rows.length)coverage.textContent='Scan time unavailable';
     message.textContent=notice+(rows.length?' Showing the previous inventory.':'');
   }finally{loading=false}

@@ -1,4 +1,4 @@
-import {refreshInventory} from './inventory.js?v=4';
+import {refreshInventory} from './inventory.js?v=6';
 const get = id=>document.getElementById(id);
 const repo='paikalilly/parishka-automations';
 const publicRuns='https://api.github.com/repos/'+repo+'/actions/workflows/fireflies.yml/runs?event=workflow_dispatch&branch=main&per_page=1';
@@ -108,10 +108,10 @@ export async function refreshArchive(automatic=false){
       workflow.hidden=true;
       note.textContent='Copies missing files, verifies the archive and updates the exceptions report. Originals stay in Fireflies.';
     }else if(access.limitMissing){
-      note.textContent='Copying is off. You can review the saved inventory.';
+      note.textContent='Copying unavailable';
       get('setup-note').textContent+=' GitHub needs a storage limit before copying can start.';
     }else{
-      note.textContent='Copying is unavailable here. Refresh status does not copy files.';
+      note.textContent='Copying unavailable';
       get('setup-note').textContent+=' Starting an export requires GitHub authorisation and a storage limit.';
     }
   }catch{

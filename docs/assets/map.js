@@ -1,4 +1,4 @@
-import { refreshArchive, stopWatching } from './recordings.js?v=4';
+import { refreshArchive, stopWatching } from './recordings.js?v=6';
 
 const el = id => document.getElementById(id);
 const nodes = {
@@ -127,6 +127,7 @@ function render(){
   const route=step?.route || (Object.hasOwn(descriptions,key)?key:'overview');
   const chain=links.filter(edge=>edge.route===route);
   const fireflies=route==='recordings';
+  document.querySelector('.desk').classList.toggle('inventory-open',fireflies);
   const chosen=step&&!fireflies?[step]:chain;
   const overview=route==='overview';
   const title=overview?'All automations':route==='pull'?'Obsidian pull · Planned':name(route);
