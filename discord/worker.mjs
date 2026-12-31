@@ -16,10 +16,7 @@ export default {
     return reply('Only a server administrator can push this archive.')
   if(!env.ACTIONS_TOKEN) return reply('The GitHub connection is missing.')
   const scope=i.data.options?.[0]?.value==='all'?'all':i.channel_id
-  const tracker=env.REPLIES.get(env.REPLIES.idFromName(i.id))
-  ctx.waitUntil(tracker.fetch('https://internal/start',{
-   method:'POST',body:JSON.stringify({token:i.token,scope,server:i.guild_id})
-  }).catch(()=>edit(i.token,'Could not confirm sync. '+link('View status'))))
+  ctx.waitUntil(dispatch(env,i,scope))
   return reply('Sending to Obsidian…')
  }
 }
@@ -27,6 +24,38 @@ export default {
 const actions='https://github.com/paikalilly/parishka-automations/actions/'
 const link=(label,id)=>'['+label+'](<'+actions+(id?'runs/'+id:'workflows/discord.yml')+'>)'
 const failed=id=>'Sync failed. '+link('View error',id)
+async function dispatch(env,i,scope){
+ let message='Could not confirm sync. '+link('View status')
+ try {
+  // Start the requested import directly, independently of the reply tracker.
+  const r=await fetch('https://api.github.com/repos/paikalilly/parishka-automations/actions/workflows/discord.yml/dispatches',{
+   method:'POST',redirect:'error',
+   headers:{Authorization:'Bearer '+env.ACTIONS_TOKEN,'User-Agent':'parishka-discord',
+    'Content-Type':'application/json','X-GitHub-Api-Version':'2026-03-10'},
+   body:JSON.stringify({ref:'main',inputs:{scope,server:i.guild_id}})
+  })
+  console.log('GitHub dispatch HTTP',r.status)
+  if(!r.ok)message='Sync failed (GitHub '+r.status+'). '+link('View error')
+  else {
+   message='Sync requested. '+link('View status')
+   const id=r.status===204?null:(await r.json()).workflow_run_id
+   if(Number.isSafeInteger(id)){
+    message='Sync requested. '+link('View status',id)
+    const tracker=env.REPLIES.get(env.REPLIES.idFromName(i.id))
+    const ack=await tracker.fetch('https://internal/start',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({token:i.token,id})
+    })
+    if(ack.ok)return
+   }
+  }
+ }catch{console.warn('Dispatch or reply tracking could not be confirmed')}
+ // Never replay a dispatch when only the acknowledgement failed.
+ for(const delay of [600,1800,3500]){
+  await new Promise(resolve=>setTimeout(resolve,delay))
+  try{await edit(i.token,message);return}catch{}
+ }
+}
 async function edit(token,content){
  const r=await fetch('https://discord.com/api/v10/webhooks/'+app+'/'+encodeURIComponent(token)+'/messages/@original',{
   method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},
@@ -39,31 +68,21 @@ async function edit(token,content){
 // One short-lived tracker per command. The Discord token never goes to GitHub.
 export class ArchiveReply {
  constructor(ctx,env){this.store=ctx.storage;this.env=env}
- async github(path,inputs){
+ async github(path){
   const r=await fetch('https://api.github.com/repos/paikalilly/parishka-automations/actions/'+path,{
-   method:inputs?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(8000),
+   method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),
    headers:{Authorization:'Bearer '+this.env.ACTIONS_TOKEN,'User-Agent':'parishka-discord',
     'X-GitHub-Api-Version':'2026-03-10','Content-Type':'application/json','Cache-Control':'no-cache'},
-   body:inputs?JSON.stringify({ref:'main',inputs}):undefined
   })
   if(!r.ok)return null
   return r.status===204?{}:r.json()
  }
  async fetch(req){
-  const {token,scope,server}=await req.json()
-  if(await this.store.get('started'))return new Response('Already started')
+  const {token,id}=await req.json()
+  if(!Number.isSafeInteger(id))return new Response('Missing run ID',{status:400})
   const start=Date.now()
-  const state={token,start,deadline:start+14*60000}
-  await this.store.put({started:true,state})
-  await this.store.setAlarm(start+15000)
-  try {
-   const data=await this.github('workflows/discord.yml/dispatches',{scope,server})
-   if(!data)state.message=failed()
-   else if(Number.isSafeInteger(data.workflow_run_id))state.id=data.workflow_run_id
-   else state.message='Sync requested. '+link('View status')
-  }catch{state.message='Could not confirm sync. '+link('View status')}
-  await this.store.put('state',state)
-  await this.store.setAlarm(Date.now()+(state.id?8000:1500))
+  await this.store.put('state',{id,token,start,deadline:start+14*60000})
+  await this.store.setAlarm(start+8000)
   return new Response('OK')
  }
  async alarm(){
