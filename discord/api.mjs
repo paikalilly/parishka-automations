@@ -5,7 +5,7 @@ export async function api(path,body) {
    headers:{Authorization:'Bot '+process.env.DISCORD_BOT_TOKEN,'User-Agent':'DiscordBot (https://github.com/paikalilly/parishka-automations, 1.0)','Content-Type':'application/json'},
    redirect:'error',method:body?'POST':'GET',body:body&&JSON.stringify(body),signal:AbortSignal.timeout(30000)})
   if(res.ok)return res.json()
-  if(res.status===429){await new Promise(r=>setTimeout(r,100+1000*(await res.json()).retry_after));continue}
+  if(res.status===429){const delay=(await res.json()).retry_after;await new Promise(r=>setTimeout(r,100+1000*delay));continue}
   throw Object.assign(new Error('Discord HTTP '+res.status+' on '+path.split('?')[0]),{status:res.status})
  }
  throw Error('Discord rate limited')
@@ -25,3 +25,4 @@ if(process.argv[2]==='register'){
   options:[{type:3,name:'scope',description:'Choose all to archive the entire server',required:false,choices:[{name:'all',value:'all'}]}]})
  console.log('Registered /'+command.name+' for server '+command.guild_id)
 }
+
