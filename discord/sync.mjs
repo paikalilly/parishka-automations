@@ -25,11 +25,16 @@ async function client(phase){
   console.log(label+' — starting Headless Sync')
   const child=spawn(process.execPath,[cli,'sync','--path',dir],options)
   let last='',complete=false,progress=Date.now(),count=0
+  let disconnectTimer
   for(const stream of [child.stdout,child.stderr]){
    createInterface({input:stream}).on('line',line=>{
     const stage=line.match(/Fully synced|Upload complete|Uploading file|Downloaded|Downloading|Connecting|Disconnected from server|Removing local-only|Restoring|Reverting|Rejected server change|Merge failed|Retrying|Error|quota exceeded|file too large/i)?.[0]
     if(!stage)return
     if(stage==='Fully synced')complete=true
+    if(stage==='Disconnected from server'&&!complete&&label!=='Archive upload'){
+     clearTimeout(disconnectTimer)
+     disconnectTimer=setTimeout(()=>{if(!complete&&last===stage)child.kill('SIGKILL')},5000)
+    }
     if(/complete|Downloaded|Fully synced/i.test(stage))progress=Date.now()
     if(count++<10||count%1000===0)console.log(label+' — '+stage)
     last=stage
@@ -42,6 +47,7 @@ async function client(phase){
   child.on('error',()=>{clearInterval(watchdog);reject(Error(label+' could not start'))})
   child.on('close',code=>{
    clearInterval(watchdog)
+   clearTimeout(disconnectTimer)
    if(code!==0||!complete)return reject(Error(label+' incomplete ('+(last||'no events')+')'))
    console.log(label+' complete')
    resolve()
@@ -51,7 +57,13 @@ async function client(phase){
  const setup=JSON.parse(ob('sync-setup','--vault',vault,'--json','--device-name','Discord import',...(env.OBSIDIAN_VAULT_PASSWORD?['--password',env.OBSIDIAN_VAULT_PASSWORD]:[])))
  if(setup.vaultId!==vault)throw Error('Vault mismatch')
  ob('sync-config','--mode','pull-only','--configs','','--file-types','image,audio,video,pdf,unsupported')
- await sync(phase)
+ for(let attempt=1;attempt<=3;attempt++){
+  try{await sync(phase);break}
+  catch(e){
+   if(attempt===3||!e.message.includes('Disconnected from server'))throw e
+   console.log(phase+' — reconnecting read-only client')
+  }
+ }
  return {ob,sync,folder:path.join(dir,archiveRoot)}
 }
 const first=await client('Vault download')

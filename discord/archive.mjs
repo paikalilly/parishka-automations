@@ -106,17 +106,21 @@ async function messages(n){
     if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
     const file=files[a.id]||{path:isImage(a)?attachmentName(a):location(n.folder,attachmentName(a)),image:isImage(a),name:a.filename}
     let bytes=await read(assetFile(file))
-    if(bytes&&!files[a.id])throw Error('Attachment destination already occupied')
-    if(!bytes){
+    if(!bytes||!files[a.id]){
      console.log('Downloading attachment ('+a.size+' bytes)')
      const source=await download(url,a)
      bytes=source.bytes
      if(!files[a.id]&&source.type==='image/png'&&a.content_type==='image/webp')file.path=file.path.replace(/\.webp$/i,'.png')
      if(files[a.id]&&hash(bytes)!==files[a.id].digest)throw Error('Original attachment changed')
-     await fs.mkdir(path.dirname(assetFile(file)),{recursive:true})
-     await fs.writeFile(assetFile(file),bytes,{flag:'wx'})
-     console.log('Attachment saved')
-     downloaded=true
+     const existing=await read(assetFile(file))
+     if(existing){
+      if(!existing.equals(bytes))throw Error('Different attachment at destination')
+     }else{
+      await fs.mkdir(path.dirname(assetFile(file)),{recursive:true})
+      await fs.writeFile(assetFile(file),bytes,{flag:'wx'})
+      console.log('Attachment saved')
+      downloaded=true
+     }
     }
     if(files[a.id]&&hash(bytes)!==files[a.id].digest)throw Error('Attachment mismatch')
     files[a.id]={...file,digest:hash(bytes)}
@@ -130,47 +134,6 @@ async function messages(n){
  return downloaded
 }
 const appId='1580003084501909548'
-
-// Accept Obsidian's automatic link shortening only when expanding the moved
-// targets restores the exact digest of the previously generated document.
-async function adoptLayout(db){
- const rewrites=[]
- const moved=new Map()
- for(const n of Object.values(db.notes)){
-  if(n.parent){
-   const dest=location(threadFolder(db.notes[n.parent]),path.basename(n.path))
-   if(dest!==n.path){
-    rewrites.push(['[['+path.basename(n.path,'.md')+'|','[['+archiveRoot+'/'+n.path.slice(0,-3)+'|'])
-    if(!await read(n.path)&&await read(dest))moved.set(n.path,dest)
-   }
-  }
-  for(const m of Object.values(n.messages))for(const f of Object.values(m.files)){
-   if(f.image||!imageExt.test(f.path))continue
-   const original=f.path
-   const dest={...f,path:path.basename(original),image:true}
-   const data=await read(assetFile(dest))
-   if(!data||hash(data)!==f.digest)throw Error('Cannot verify relocated image. Existing files left intact.')
-   rewrites.push(['![['+dest.path+']]','![['+archiveRoot+'/'+original+']]'])
-   Object.assign(f,dest)
-  }
- }
- const digests={}
- for(const [old,digest] of Object.entries(db.digests)){
-  const target=moved.get(old)||old
-  const data=await read(target)
-  if(!data&&old==='Discord.md')continue
-  if(!data)throw Error('Missing archive note. Stopped before writing.')
-  if(hash(data)!==digest){
-   let expanded=data.toString('utf8')
-   for(const [short,full] of rewrites)expanded=expanded.replaceAll(short,full)
-   if(hash(expanded)!==digest)throw Error('Archive note edited outside Discord. Stopped before writing.')
-  }
-  if(Object.hasOwn(digests,target))throw Error('Conflicting note paths')
-  digests[target]=hash(data)
- }
- db.digests=digests
- db.layout=2
-}
 
 export async function archive(scope){
  console.log('Reading Discord channels and active threads')
@@ -186,7 +149,8 @@ export async function archive(scope){
  const selected=channels.filter(c=>[0,2,5,13,15,16].includes(c.type)&&(scope==='all'||c.id===scope))
  if(!selected.length)throw Error('No visible channel')
  const state='Archive state.json', previous=await read(state)
- if(!previous&&(await fs.readdir('.')).length)throw Error('Existing archive has no state. Refusing to overwrite.')
+ // Empty folders can remain after a reset. Never overwrite a pre-existing note.
+ if(!previous&&(await fs.readdir('.',{recursive:true,withFileTypes:true})).some(e=>!e.isDirectory()))throw Error('Existing archive has no state. Refusing to overwrite.')
  const db=previous?JSON.parse(previous):{created:new Date().toISOString(),notes:{},digests:{}}
  const notes=db.notes
  const validPath=p=>typeof p==='string'&&!p.includes('\\')&&p.split('/').every(part=>part&&part!=='.'&&part!=='..')
@@ -197,11 +161,20 @@ export async function archive(scope){
    if(!validPath(f.path))throw Error('Invalid attachment path')
   }
  }
- const legacy=!!previous&&!db.layout
- if(legacy)await adoptLayout(db)
- else for(const [path,digest] of Object.entries(db.digests)){
+ if(previous&&db.layout!==2)throw Error('Unexpected archive layout. No files changed.')
+ const absent=new Set()
+ for(const [path,digest] of Object.entries(db.digests)){
   const data=await read(path)
-  if(!data||hash(data)!==digest)throw Error('Archive note changed outside Discord. Stopped to retain both copies.')
+  if(!data)absent.add(path)
+  else if(hash(data)!==digest)throw Error('Archive note changed outside Discord. Stopped to retain both copies.')
+ }
+ // Some desktop clients hide JSON. When only state remains, rebuild the
+ // requested notes, retaining messages that have since disappeared on Discord.
+ if(absent.size){
+  const entries=await fs.readdir('.',{recursive:true,withFileTypes:true})
+  const outsideScope=Object.values(notes).some(n=>scope!=='all'&&(n.parent||n.id)!==scope)
+  if(outsideScope||absent.size!==Object.keys(db.digests).length||entries.some(e=>!e.isDirectory()&&path.relative(process.cwd(),path.join(e.parentPath,e.name))!==state))throw Error('Partial archive missing. No files changed.')
+  db.digests={}
  }
  db.layout=2
  let restored=false
@@ -269,14 +242,6 @@ export async function archive(scope){
  }
  const removed=Object.keys(db.digests).filter(p=>!next[p])
  for(const old of removed)await fs.unlink(old)
- // Only on the original layout transition. rmdir cannot remove nonempty folders.
- if(legacy&&scope==='1545165269943582720'){
-  const oldRoot=path.relative(archiveRoot,'Discord Archive')
-  try{
-   await fs.rmdir(oldRoot)
-   removed.push(oldRoot)
-  }catch(e){if(!['ENOENT','ENOTEMPTY','EEXIST'].includes(e.code))throw e}
- }
  const changed=restored||Object.keys({...db.digests,...next}).some(p=>db.digests[p]!==next[p])
  db.digests=next
  await fs.writeFile(state,JSON.stringify(db))
