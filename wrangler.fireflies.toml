@@ -1,20 +1,33 @@
-# Deploy the Fireflies controls only. Keep the owner settings in Cloudflare.
+# Deploy the dashboard and its API behind the same shared PIN.
 # wrangler deploy --config wrangler.fireflies.toml --keep-vars
-# The default wrangler.toml is a broader template. It also binds the Inbox.
-# For this deployment, protect the exact path below with Cloudflare Access.
-# Set ACCESS_TEAM_DOMAIN (HTTPS), ACCESS_AUD, ALLOWED_EMAIL and
-# FIREFLIES_WORKFLOW_TOKEN on the Worker. Never commit their values.
+# Set or rotate SITE_AUTH with python -B scripts/set_site_pin.py.
+# FIREFLIES_WORKFLOW_TOKEN stays on the Worker. Never commit secret values.
 # The GitHub token needs Actions write and Variables read on this repository.
 # AUDIO_LIMIT_BYTES belongs in GitHub Actions repository variables.
 name = "parishka-automations-api"
-main = "worker/index.mjs"
+main = "worker/site.mjs"
 compatibility_date = "2026-12-30"
 workers_dev = false
 preview_urls = false
 
 [[routes]]
-pattern = "automations.parishka.com/api/fireflies/*"
+pattern = "automations.parishka.com/*"
 zone_name = "parishka.com"
+
+[assets]
+directory = "./docs"
+binding = "ASSETS"
+run_worker_first = true
+
+[[ratelimits]]
+name = "PIN_ATTEMPTS"
+namespace_id = "64107"
+simple = { limit = 5, period = 60 }
+
+[[ratelimits]]
+name = "PIN_TOTAL"
+namespace_id = "64108"
+simple = { limit = 40, period = 60 }
 
 [vars]
 PUBLIC_HOST = "automations.parishka.com"

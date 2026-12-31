@@ -1,6 +1,11 @@
 :root{--accent:#bdbce8;--node:#2c2c2c;--linewidth:1.6;--side:clamp(212px,20.5vw,276px)}
 :root[data-theme=light]{--accent:#594884;--node:#f6f3ef}
 .header-inner,.workspace{max-width:1600px;margin:auto}
+.site-tools{display:flex;align-items:center;gap:10px}
+@media(max-width:440px){
+  .site-tools{gap:6px}.site-tools button.text-button{padding-inline:8px;font-size:13px}
+  .header-inner .signature{font-size:29px}
+}
 .header-inner{height:clamp(74px,10.9vh,92px);padding:0 3%}
 .signature{font:italic 43px/1.3 Georgia,serif;letter-spacing:-.055em;text-decoration:none;
   padding-right:5px;background:var(--title-gradient);background-clip:text;color:transparent}

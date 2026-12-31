@@ -4,7 +4,6 @@ const publicRuns='https://api.github.com/repos/'+repo+'/actions/workflows/firefl
 const production=location.origin==='https://automations.parishka.com';
 const button=get('archive'), refresh=get('refresh'), workflow=get('workflow');
 const state=get('run-state'), note=get('archive-note'), link=get('run-link');
-const signin=get('access-link');
 let busy=false, sent=false;
 
 function showRun(id){
@@ -21,13 +20,14 @@ async function api(action,method='GET'){
     method,credentials:'same-origin',cache:'no-store',redirect:'error',
     headers:{'X-Automation-Request':'1','Accept':'application/json'},signal:AbortSignal.timeout(12000)
   });
+  if(r.status===401){location.reload();throw Error('Session expired')}
   if(!r.headers.get('content-type')?.includes('application/json')){
     if(method==='POST')throw Error();
     return {};
   }
   const data=await r.json();
   if(!r.ok && method==='POST')throw Error();
-  return r.ok?data:{signin:r.status===403};
+  return r.ok?data:{};
 }
 async function recent(){
   const res=await fetch(publicRuns,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});
@@ -41,13 +41,12 @@ export async function refreshArchive(){
   setBusy(true);
   state.textContent='Checking GitHub…';
   button.hidden=true;
-  signin.hidden=true;
   workflow.hidden=false;
   showRun(null);
   note.textContent='';
   try{
     const [run,access]=await Promise.all([
-      recent().catch(()=>null),api('ready').catch(()=>({signin:true}))
+      recent().catch(()=>null),api('ready').catch(()=>({}))
     ]);
     const running=run && run.status!=='completed';
     if(run){
@@ -57,7 +56,6 @@ export async function refreshArchive(){
       showRun(run.id);
     }else state.textContent=run===null?'GitHub status unavailable':'No runs yet';
     if(sent && run && (run.id===sent || running))sent=false;
-    signin.hidden=!access.signin;
     if(running || sent){
       note.textContent='Refresh to see progress. Keep your originals until you review the latest report.';
     }else if(access.ready && run!==null){
@@ -66,8 +64,6 @@ export async function refreshArchive(){
       note.textContent='Copies missing files, verifies the archive and updates the exceptions report. Originals stay in Fireflies.';
     }else if(access.limitMissing){
       note.textContent='Copies are disabled until AUDIO_LIMIT_BYTES is set in GitHub Actions. Check only is available on GitHub.';
-    }else if(access.signin){
-      note.textContent='Sign in for dashboard controls, or open the workflow in GitHub.';
     }else{
       note.textContent='Choose Run workflow on GitHub. Copying requires a storage limit. Keep your originals until the report is verified.';
     }

@@ -16,8 +16,7 @@ export function createWorker({authorizeRequest=authorize,githubFetch=fetch}={}){
    const url=new URL(request.url),route=ROUTES.get(url.pathname);
    if(!route||url.search||request.method!==route.method)return json({error:'Unknown route or method.'},404);
    if(url.protocol!=='https:'||url.hostname!==env.PUBLIC_HOST)return json({error:'Use the configured automation domain.'},403);
-   // The token from Cloudflare Access is cryptographically verified, not trusted
-   // merely because a header exists. No API route works without it.
+   // The site supplies its PIN session check. The standalone API uses Access.
    try{await authorizeRequest(request,env)}catch{return json({error:'Cloudflare Access sign-in or owner authorisation required.'},403)}
    const origin=request.headers.get('Origin');
    if(origin!==null&&origin!==url.origin)return json({error:'Cross-origin requests are not accepted.'},403);

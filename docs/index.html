@@ -15,7 +15,12 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="signature" href="#overview">Parishka</a>
-      <button id="theme" class="text-button" type="button">Light mode</button>
+      <div class="site-tools">
+        <button id="theme" class="text-button" type="button">Light mode</button>
+        <form id="lock" method="post" action="/session/lock" hidden>
+          <button class="text-button" type="submit">Lock</button>
+        </form>
+      </div>
     </div>
   </header>
   <div class="workspace">
@@ -67,7 +72,6 @@
       <div class="details">
         <span>Report destination · S3Drive / audio / Fireflies anomalies.md</span>
         <a id="run-link" target="_blank" rel="noopener noreferrer" hidden>View run ↗</a>
-        <a id="access-link" href="/api/fireflies/sign-in" hidden>Sign in with Cloudflare ↗</a>
       </div>
     </section>
     <div id="inbox-panel" hidden>

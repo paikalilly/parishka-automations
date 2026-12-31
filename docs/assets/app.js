@@ -2,14 +2,30 @@ import { createController } from './controller.js';
 const $ = id => document.getElementById(id);
 const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
 $('local-demo').hidden = !local;
+if(location.origin==='https://automations.parishka.com'){
+  $('lock').hidden=false;
+  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+  const locks=typeof BroadcastChannel==='function'?new BroadcastChannel('parishka-lock'):null;
+  if(locks)locks.onmessage=()=>location.reload();
+  $('lock').addEventListener('submit',async event=>{
+    event.preventDefault();
+    try{
+      const response=await fetch('/session/lock',{method:'POST',redirect:'manual',credentials:'same-origin'});
+      if(response.type!=='opaqueredirect')throw Error();
+      locks?.postMessage('locked');
+      location.replace('/');
+    }catch{alert('Could not confirm the lock. Please try again.')}
+  });
+}
 const request = async (action, method='GET') => {
   const response = await fetch('/api/inbox/'+action, {
     method, credentials:'same-origin', cache:'no-store', redirect:'error',
     headers:{'X-Automation-Request':'1'}
   });
+  if(response.status===401){location.reload();throw Error('Enter your PIN to continue.')}
   let data;
   try { data=await response.json(); }
-  catch { throw Error('Unexpected response. Check Cloudflare Access and the API route.'); }
+  catch { throw Error('The Inbox service is unavailable.'); }
   if(!response.ok)throw Error(data.error||'Request failed (HTTP '+response.status+').');
   return data;
 };
