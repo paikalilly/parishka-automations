@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {api,guild,identity} from './api.mjs'
 
+export const archiveRoot='archive/discord'
 const clean=s=>s.normalize('NFC').replace(/[\\/:*?"<>|#^[\]\x00-\x1f]/g,'-').replace(/^[. ]+|[. ]+$/g,'').replace(/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i,'_$&').slice(0,60)||'Untitled'
 const stamp=id=>new Date(Number(BigInt(id)>>22n)+1420070400000).toISOString()
 const local=t=>new Date(Date.parse(t)+7200000).toISOString().slice(0,-1)+'+02:00'
@@ -14,7 +15,16 @@ const day=t=>{
 }
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const read=async p=>fs.readFile(p).catch(e=>{if(e.code!=='ENOENT')throw e})
-const link=n=>'[[Discord Archive/'+n.path.slice(0,-3)+'|'+clean(n.name)+']]'
+const link=(n,id)=>'[['+archiveRoot+'/'+n.path.slice(0,-3)+(id?'#^m'+id:'')+'|'+clean(n.name)+']]'
+const location=(folder,name)=>folder?folder+'/'+name:name
+const dateLabel=t=>new Date(local(t).slice(0,10)+'T00:00Z').toLocaleDateString('en-GB',{
+ timeZone:'UTC',day:'numeric',month:'short',year:'numeric'
+})
+const authorLabel=s=>s.replace(/([\\*_\[\]~<>#|])/g,'\\$1')
+function attachmentName(a){
+ const ext=a.filename.match(/\.[a-z0-9]{1,12}$/i)?.[0]||''
+ return a.id+'-'+clean(a.filename.slice(0,a.filename.length-ext.length))+ext
+}
 const order=(a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1
 async function threads(c){
  const found=[]
@@ -48,12 +58,12 @@ async function messages(n){
  while(true){
   const page=await api('channels/'+n.id+'/messages?limit=100'+before)
   for(const m of page){
-   if(m.author.id===appId||m.type===6)continue
+   if(m.author.id===appId||m.type===6||m.type===21)continue
    const old=n.messages[m.id], files={...old?.files}
    for(const a of m.attachments){
     const url=new URL(a.url)
     if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
-    const filename=clean(a.filename), path='Attachments/'+a.id+'-'+filename
+    const path=files[a.id]?.path||location(n.folder,attachmentName(a))
     let bytes=await read(path)
     if(!bytes){
      const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(180000)})
@@ -66,7 +76,8 @@ async function messages(n){
     if(bytes.length!==a.size)throw Error('Attachment mismatch')
     files[a.id]={path,name:a.filename,digest:hash(bytes)}
    }
-   n.messages[m.id]={id:m.id,time:m.timestamp,author:m.member?.nick||m.author.global_name||m.author.username,text:m.content,files,reply:m.message_reference?.message_id}
+   n.messages[m.id]={id:m.id,time:m.timestamp,author:m.member?.nick||m.author.global_name||m.author.username,text:m.content,files,reply:m.type===19?m.message_reference?.message_id:undefined,
+    thread:m.thread?.id||(m.type===18?m.message_reference?.channel_id:undefined)}
   }
   if(page.length<100||stop&&BigInt(page.at(-1).id)<=BigInt(stop))break
   before='&before='+page.at(-1).id
@@ -94,28 +105,29 @@ export async function archive(scope){
   const data=await read(path)
   if(!data||hash(data)!==digest)throw Error('Archive note changed outside Discord. Stopped to retain both copies.')
  }
- await fs.mkdir('Attachments',{recursive:true})
  let restored=false
  const update=async(c,parent,folder)=>{
   const n=notes[c.id]??={id:c.id,messages:{}}
   Object.assign(n,{name:c.name,parent,folder})
+  if(folder)await fs.mkdir(folder,{recursive:true})
   if(![15,16].includes(c.type)&&await messages(n))restored=true
   n.synced=new Date().toISOString()
  }
  for(const c of selected){
-  const folder=clean(channels.find(p=>p.id===c.parent_id)?.name||'Uncategorised')
+  const category=channels.find(p=>p.id===c.parent_id&&p.type===4)
+  const folder=category?clean(category.name):''
   await update(c,null,folder)
   if([2,13].includes(c.type))continue
   const ts=[...active.filter(t=>t.parent_id===c.id),...await threads(c)]
   for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,folder)
  }
- const all=Object.values(notes), taken=new Set(), next={}
+ const all=Object.values(notes), taken=new Set(['discord.md']), next={}
  const outputs=new Map()
- for(const n of all){
+ for(const n of [...all].sort((a,b)=>Number(!!a.parent)-Number(!!b.parent))){
   if(n.parent)n.folder=notes[n.parent].folder
-  const base=n.folder+'/'+(n.parent?'Threads/':'')+clean(n.name)
+  const base=location(n.folder,clean(n.name))
   n.path=base+'.md'
-  if(taken.has(n.path.toLowerCase()))n.path=base+' '+n.id+'.md'
+  for(let i=2;taken.has(n.path.toLowerCase());i++)n.path=base+' ('+i+').md'
   taken.add(n.path.toLowerCase())
  }
  let index='---\ncreated: '+local(db.created)+'\n---\n# Discord\n'
@@ -126,20 +138,32 @@ export async function archive(scope){
   for(const t of all.filter(t=>t.parent===n.id))index+='  - '+link(t)+' · '+local(t.synced).slice(0,16).replace('T',' ')+'\n'
  }
  outputs.set('Discord.md',index)
+ const origins=new Map()
+ for(const n of all){
+  for(const m of Object.values(n.messages)){
+   const t=notes[m.thread||m.id]
+   if(t?.parent===n.id)origins.set(t.id,m.id)
+  }
+ }
  for(const n of all){
   const parent=notes[n.parent], children=all.filter(t=>t.parent===n.id)
   let body='---\nchannel_id: "'+(n.parent||n.id)+'"\n'+(parent?'thread_id: "'+n.id+'"\n':'')+'created: '+local(stamp(n.id))+'\n---\n'
-  body+='[[Discord Archive/Discord|Discord]]'+(parent?' / '+link(parent):'')+'\n\n'
-  for(const t of children)if(!n.messages[t.id])body+='- '+link(t)+'\n'
-  let last=''
-  for(const m of Object.values(n.messages).sort(order)){
-   const date=day(m.time)
-   if(date!==last){body+='\n## [[journal/'+date+'|'+date+']]\n';last=date}
-   body+='\n<!-- discord:'+m.id+' -->\n**'+clean(m.author)+'** ['+local(m.time).slice(11,19)+'](https://discord.com/channels/'+guild+'/'+n.id+'/'+m.id+')'
-   if(m.reply&&n.messages[m.reply])body+=' [[#^m'+m.reply+'|reply]]'
-   body+=' ^m'+m.id+'\n\n'+m.text+'\n'
-   for(const f of Object.values(m.files))body+='\n'+(/\.(png|webp|gif|jpe?g|mp3|m4a|mp4|wav|webm|pdf)$/i.test(f.path)?'!':'')+'[[Discord Archive/'+f.path+'|'+clean(f.name)+']]\n'
-   if(notes[m.id]?.parent===n.id)body+='\n↳ '+link(notes[m.id])+'\n'
+  if(parent)body+='↩ '+link(parent,origins.get(n.id))+'\n'
+  const entries=Object.values(n.messages).map(m=>({id:m.id,m}))
+  // Forum posts and standalone threads can lack a parent message.
+  for(const t of children)if(!origins.has(t.id))entries.push({id:t.id,standalone:t})
+  for(const {m,standalone} of entries.sort(order)){
+   if(standalone){body+='\n'+link(standalone)+'\n';continue}
+   const date='[[journal/'+day(m.time)+'|'+dateLabel(m.time)+']]'
+   if(m.reply&&n.messages[m.reply])body+='\n↪ [[#^m'+m.reply+'|'+authorLabel(n.messages[m.reply].author)+']]\n'
+   body+='\n**'+authorLabel(m.author)+'** '+date+' '+local(m.time).slice(11,16)+' ^m'+m.id+'\n'
+   if(m.text)body+='\n'+m.text+'\n'
+   for(const f of Object.values(m.files)){
+    const embed=/\.(png|webp|gif|jpe?g|bmp|avif|svg|mp3|ogg|m4a|flac|mp4|wav|webm|mov|mkv|pdf)$/i.test(f.path)
+    body+='\n'+(embed?'!':'')+'[['+archiveRoot+'/'+f.path+(embed?'':'|'+clean(f.name))+']]\n'
+   }
+   const thread=notes[m.thread||m.id]
+   if(thread?.parent===n.id&&origins.get(thread.id)===m.id)body+='\n'+link(thread)+'\n'
   }
   outputs.set(n.path,body)
  }

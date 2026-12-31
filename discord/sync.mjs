@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {archive} from './archive.mjs'
+import {archive,archiveRoot} from './archive.mjs'
 const env=process.env
 if(env.GITHUB_ACTIONS!=='true'||!env.RUNNER_TEMP||!env.OBSIDIAN_AUTH_TOKEN||!env.DISCORD_BOT_TOKEN)throw Error('Missing Actions credentials')
 const vault='3f74c3b4485ba6dcdad77b547602dbd5'
@@ -24,7 +24,7 @@ async function client(){
  if(setup.vaultId!==vault)throw Error('Vault mismatch')
  ob('sync-config','--mode','mirror-remote','--configs','','--file-types','image,audio,video,pdf,unsupported')
  ob('sync')
- return {ob,folder:path.join(dir,'Discord Archive')}
+ return {ob,folder:path.join(dir,archiveRoot)}
 }
 const first=await client()
 await fs.mkdir(first.folder,{recursive:true})
