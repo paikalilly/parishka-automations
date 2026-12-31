@@ -37,9 +37,14 @@ jobs:
       - if: inputs.scope != 'register'
         run: npm ci --no-audit --no-fund
       - if: inputs.scope != 'register'
+        id: delivery
+        name: Verify Obsidian delivery
         run: node sync.mjs
         env:
           SCOPE: ${{ inputs.scope }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           OBSIDIAN_AUTH_TOKEN: ${{ secrets.OBSIDIAN_AUTH_TOKEN }}
           OBSIDIAN_VAULT_PASSWORD: ${{ secrets.OBSIDIAN_VAULT_PASSWORD }}
+      - name: Nothing new to sync
+        if: steps.delivery.outputs.changed == 'false'
+        run: echo "No archive content changed."

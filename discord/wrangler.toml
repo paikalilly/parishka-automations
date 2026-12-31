@@ -3,3 +3,11 @@ main = "worker.mjs"
 compatibility_date = "2025-10-01"
 workers_dev = true
 preview_urls = false
+
+[[durable_objects.bindings]]
+name = "REPLIES"
+class_name = "ArchiveReply"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ArchiveReply"]

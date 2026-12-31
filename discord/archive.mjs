@@ -41,6 +41,7 @@ async function threads(c){
  return found
 }
 async function messages(n){
+ let downloaded=false
  const ids=Object.keys(n.messages).sort((a,b)=>order({id:a},{id:b}))
  const stop=ids.at(-101)
  let before=''
@@ -60,6 +61,7 @@ async function messages(n){
      bytes=Buffer.from(await r.arrayBuffer())
      if(bytes.length!==a.size)throw Error('Incomplete file')
      await fs.writeFile(path,bytes,{flag:'wx'})
+     downloaded=true
     }
     if(bytes.length!==a.size)throw Error('Attachment mismatch')
     files[a.id]={path,name:a.filename,digest:hash(bytes)}
@@ -69,6 +71,7 @@ async function messages(n){
   if(page.length<100||stop&&BigInt(page.at(-1).id)<=BigInt(stop))break
   before='&before='+page.at(-1).id
  }
+ return downloaded
 }
 const appId='1580003084501909548'
 export async function archive(scope){
@@ -92,10 +95,11 @@ export async function archive(scope){
   if(!data||hash(data)!==digest)throw Error('Archive note changed outside Discord. Stopped to retain both copies.')
  }
  await fs.mkdir('Attachments',{recursive:true})
+ let restored=false
  const update=async(c,parent,folder)=>{
   const n=notes[c.id]??={id:c.id,messages:{}}
   Object.assign(n,{name:c.name,parent,folder})
-  if(![15,16].includes(c.type))await messages(n)
+  if(![15,16].includes(c.type)&&await messages(n))restored=true
   n.synced=new Date().toISOString()
  }
  for(const c of selected){
@@ -146,10 +150,12 @@ export async function archive(scope){
   if(next[path]!==db.digests[path])await fs.writeFile(path,body)
  }
  for(const old of Object.keys(db.digests))if(!next[old])await fs.unlink(old)
+ // The master index includes last-sync times, even on an unchanged archive.
+ const changed=restored||Object.keys({...db.digests,...next}).some(p=>p!=='Discord.md'&&db.digests[p]!==next[p])
  db.digests=next
  await fs.writeFile(state,JSON.stringify(db))
  const expected={...next,[state]:hash(await read(state))}
  for(const n of all)for(const m of Object.values(n.messages))for(const f of Object.values(m.files))expected[f.path]=f.digest
  console.log('Archive contains '+all.length+' channel and thread notes.')
- return {expected,removed:Object.keys(JSON.parse(previous||'{}').digests||{}).filter(p=>!next[p])}
+ return {changed,expected,removed:Object.keys(JSON.parse(previous||'{}').digests||{}).filter(p=>!next[p])}
 }

@@ -29,7 +29,7 @@ async function client(){
 const first=await client()
 await fs.mkdir(first.folder,{recursive:true})
 process.chdir(first.folder)
-const {expected,removed}=await archive(env.SCOPE)
+const {changed,expected,removed}=await archive(env.SCOPE)
 first.ob('sync-config','--mode','bidirectional')
 first.ob('sync')
 const verify=await client()
@@ -39,3 +39,4 @@ for(const [file,digest] of Object.entries(expected)){
 }
 for(const file of removed)if(await fs.stat(path.join(verify.folder,file)).catch(()=>null))throw Error('Old path still exists')
 console.log('Verified delivery to parishka.')
+if(env.GITHUB_OUTPUT)await fs.appendFile(env.GITHUB_OUTPUT,'changed='+changed+'\n')
