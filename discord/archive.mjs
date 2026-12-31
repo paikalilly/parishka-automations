@@ -24,7 +24,12 @@ async function threads(c){
    const route=kind==='joined'?'users/@me/threads/archived/private':'threads/archived/'+kind
    let page
    try {page=await api('channels/'+c.id+'/'+route+'?limit=100'+cursor)}
-   catch(e){if(e.status===403&&kind==='private'){console.warn('Limited to joined private threads in '+c.id);continue}throw e}
+   catch(e){
+    if(e.status!==403||kind!=='private')throw e
+    // End this pagination loop so the next route lists joined private threads.
+    console.warn('Limited to joined private threads in '+c.id)
+    break
+   }
    found.push(...page.threads)
    if(!page.has_more)break
    const last=page.threads.at(-1)
