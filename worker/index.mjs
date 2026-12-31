@@ -7,6 +7,7 @@ const ROUTES=new Map([
   ['/api/fireflies/sign-in',{method:'GET',archive:'sign-in'}],
   ['/api/fireflies/ready',{method:'GET',archive:'ready'}],
   ['/api/fireflies/run',{method:'POST',archive:'run'}],
+  ['/api/inbox/ready',{method:'GET',readiness:true}],
   ['/api/inbox/preview',{method:'GET',path:'/preview'}],
   ['/api/inbox/import',{method:'POST',path:'/import'}]
 ]);
@@ -30,8 +31,10 @@ export function createWorker({authorizeRequest=authorize,githubFetch=fetch}={}){
      if(request.body!==null)return json({error:'No input accepted.'},400);
      return archiveRequest(route.archive,env,githubFetch,json);
    }
-   if(!env.INBOX_WORKER||typeof env.CONTROL_TOKEN!=='string'||env.CONTROL_TOKEN.length<32||typeof env.EXPECTED_DESTINATION!=='string'||!env.EXPECTED_DESTINATION.trim())
-     return json({error:'Configure the Inbox service binding and its server credentials.'},503);
+   const ready=!!env.INBOX_WORKER && typeof env.CONTROL_TOKEN==='string' && env.CONTROL_TOKEN.length>=32 &&
+     typeof env.EXPECTED_DESTINATION==='string' && !!env.EXPECTED_DESTINATION.trim();
+   if(route.readiness)return json({ready});
+   if(!ready)return json({error:'Inbox transfer is not connected to this dashboard.'},503);
    try{
     // Service-to-service authentication. This secret is never sent to a browser.
     const upstreamRequest=new Request('https://inbox-worker.internal'+route.path,{

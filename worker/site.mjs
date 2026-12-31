@@ -63,8 +63,15 @@ export function createSite({githubFetch=fetch}={}){
     if(!env.PUBLIC_HOST || url.origin!=='https://'+env.PUBLIC_HOST)return error('Use the dashboard domain.',403);
     const path=url.pathname;
     if(path==='/session/lock'||path==='/session/unlock'){
-      if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin)
+      // Browsers can reopen a submitted form URL when switching display modes.
+      // Return to the normal PIN gate without reading a form or changing the session.
+      if(request.method==='GET'||request.method==='HEAD')
+        return new Response(null,{status:303,headers:{...noStore,Location:'/'}});
+      if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin){
+        if(request.headers.get('Accept')?.includes('text/html'))
+          return new Response(null,{status:303,headers:{...noStore,Location:'/'}});
         return error('Use the dashboard form.',403);
+      }
       return path==='/session/lock'?changeSession():unlock(request,env);
     }
     if(path.startsWith('/api/')){

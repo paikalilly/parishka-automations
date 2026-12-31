@@ -1,4 +1,4 @@
-import {refreshInventory} from './inventory.js?v=3';
+import {refreshInventory} from './inventory.js?v=4';
 const get = id=>document.getElementById(id);
 const repo='paikalilly/parishka-automations';
 const publicRuns='https://api.github.com/repos/'+repo+'/actions/workflows/fireflies.yml/runs?event=workflow_dispatch&branch=main&per_page=1';
@@ -68,7 +68,8 @@ export async function refreshArchive(automatic=false){
   button.hidden=true;
   workflow.hidden=false;
   showRun(null);
-  note.textContent='';
+  note.textContent='Checking export status…';
+  get('setup-note').textContent='Refresh checks the saved inventory, R2 and GitHub. It does not scan Fireflies or copy files.';
   try{
     const readiness=api('ready').catch(()=>({}));
     const run=await recent().catch(()=>null);
@@ -94,25 +95,28 @@ export async function refreshArchive(automatic=false){
       showRun(run.id);
     }else state.textContent=run===null?'Run status unavailable · Retry with Refresh':'Idle · No runs yet';
     if(running){
-      note.textContent='The run and archived file counts update every minute while this page is open.';
+      note.textContent='Export '+run.status.replaceAll('_',' ')+(run.step?' · '+run.step:'')+'. Updates every minute.';
       follow();
       return;
     }
     const access=await readiness;
     if(run===null){
-      note.textContent='Open GitHub to check the workflow. The R2 inventory loads independently.';
+      note.textContent='Export status unavailable. You can still review the inventory.';
       if(automatic===true)follow();
     }else if(access.ready){
       button.hidden=false;
       workflow.hidden=true;
       note.textContent='Copies missing files, verifies the archive and updates the exceptions report. Originals stay in Fireflies.';
     }else if(access.limitMissing){
-      note.textContent='Copies are disabled until AUDIO_LIMIT_BYTES is set in GitHub Actions. Check only is available on GitHub.';
+      note.textContent='Copying is off. You can review the saved inventory.';
+      get('setup-note').textContent+=' GitHub needs a storage limit before copying can start.';
     }else{
-      note.textContent='Starting exports here requires GitHub authorisation and a storage limit. Refresh only checks status.';
+      note.textContent='Copying is unavailable here. Refresh status does not copy files.';
+      get('setup-note').textContent+=' Starting an export requires GitHub authorisation and a storage limit.';
     }
   }catch{
     state.textContent='Could not read the latest run. Refresh to retry.';
+    note.textContent='Export status unavailable.';
   }finally{setBusy(false)}
 }
 refresh.addEventListener('click',refreshArchive);

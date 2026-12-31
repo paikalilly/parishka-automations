@@ -49,6 +49,22 @@ test('locked site, deep links and API never expose the dashboard or run a comman
   assert.equal(requests(),0);
 });
 
+test('reopening a form URL returns to the dashboard without changing the session',async()=>{
+  const {get,login,requests}=fixture();
+  const cookie=(await login()).headers.get('Set-Cookie').split(';')[0];
+  for(const path of ['/session/unlock','/session/lock']){
+    for(const auth of ['',cookie]){
+      const response=await get(path,auth);
+      assert.equal(response.status,303);
+      assert.equal(response.headers.get('location'),'/');
+      assert.equal(response.headers.get('set-cookie'),null);
+    }
+  }
+  assert.equal((await get('/api/inbox/ready')).status,401);
+  assert.deepEqual(await (await get('/api/inbox/ready',cookie)).json(),{ready:false});
+  assert.equal(requests(),0);
+});
+
 test('one PIN covers the site and commands, supports locking and revokes sessions on rotation',async()=>{
   const {get,post,env,login,requests}=fixture();
   const result=await login();

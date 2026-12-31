@@ -7,10 +7,10 @@
   <meta name="description" content="Personal automation control centre">
   <title>Parishka’s automations</title>
   <link rel="stylesheet" href="./assets/style.css?v=3">
-  <link rel="stylesheet" href="./assets/map.css?v=3">
-  <link rel="stylesheet" href="./assets/inventory.css?v=3">
+  <link rel="stylesheet" href="./assets/map.css?v=4">
+  <link rel="stylesheet" href="./assets/inventory.css?v=4">
   <script type="module" src="./assets/app.js?v=3"></script>
-  <script type="module" src="./assets/map.js?v=3"></script>
+  <script type="module" src="./assets/map.js?v=4"></script>
 </head>
 <body>
   <header class="site-header">
@@ -29,12 +29,12 @@
       <p class="eyebrow">Automations</p>
       <div id="routes">
         <a href="#overview">Overview</a>
-        <a href="#inbox">Inbox transfer</a>
-        <a href="#thoughts">Archive thoughts</a>
         <a href="#recordings">Fireflies inventory</a>
-        <a href="#whatsapp">WhatsApp archive</a>
-        <a href="#chatgpt">ChatGPT archive</a>
-        <a href="#reading">Reading notes</a>
+        <a href="#inbox">Inbox transfer<small id="inbox-state"></small></a>
+        <a href="#thoughts">Archive thoughts<small>Planned</small></a>
+        <a href="#whatsapp">WhatsApp archive<small>Planned</small></a>
+        <a href="#chatgpt">ChatGPT archive<small>Planned</small></a>
+        <a href="#reading">Reading notes<small>Planned</small></a>
       </div>
       <a class="offline" href="#thought-sync">Thought sync <small>Preview</small></a>
     </nav>
@@ -50,7 +50,7 @@
           </marker>
         </defs>
       </svg>
-      <div id="compact-map" aria-label="Connections"></div>
+      <svg id="compact-map" viewBox="0 0 368 498" role="group" aria-label="Automation connections"></svg>
     </div>
     <section id="commands" aria-labelledby="selection">
     <p id="selection" class="eyebrow" aria-live="polite">Overview</p>
@@ -59,32 +59,38 @@
       <a href="#overview" class="cta" id="shortcut" hidden>All automations</a>
     </div>
     <section id="archive-panel" hidden aria-label="Fireflies commands">
+      <p id="review-guide">Each row is a meeting. Choose <strong>Anomalies</strong> to see what needs attention before you remove anything from Fireflies.</p>
       <div class="bar inventory-tools">
         <div class="buttons" role="group" aria-label="Filter meetings">
           <button id="all-rows" aria-pressed="true" type="button">Inventory</button>
           <button id="only-issues" aria-pressed="false" type="button">Anomalies</button>
         </div>
-        <button type="button" id="refresh">Refresh</button>
+        <button type="button" id="refresh">Refresh status</button>
       </div>
-      <div class="status-lines" aria-live="polite">
-        <p><strong>GitHub Actions</strong> <span id="run-state">Waiting for status</span> <a id="run-link" target="_blank" rel="noopener noreferrer" hidden>View run ↗</a></p>
-        <p><strong>Cloudflare R2</strong> <span id="storage-state">Waiting for inventory</span></p>
-        <p><strong>Fireflies</strong> <span id="coverage">Last scan pending</span></p>
+      <div class="scan-times" aria-live="polite">
+        <p id="coverage">Reading the saved Fireflies scan…</p>
+        <p id="storage-state">Checking Cloudflare R2…</p>
       </div>
       <div class="bar run-bar">
         <p id="archive-note" class="muted"></p>
         <button type="button" id="archive" class="primary" hidden>Copy missing and verify</button>
-        <a id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/paikalilly/parishka-automations/actions/workflows/fireflies.yml">GitHub Actions ↗</a>
+        <details id="run-details">
+          <summary>Export details</summary>
+          <p id="run-state" aria-live="polite">Waiting for status</p>
+          <p id="setup-note"></p>
+          <a id="run-link" target="_blank" rel="noopener noreferrer" hidden>View run ↗</a>
+          <a id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/paikalilly/parishka-automations/actions/workflows/fireflies.yml">GitHub Actions ↗</a>
+        </details>
       </div>
-      <p class="key"><b>0</b> Missing &nbsp; <b>✓</b> In Fireflies &nbsp; <b>✓✓</b> Matched in R2 &nbsp; <b>—</b> Unknown &nbsp; <b>≈</b> Estimated upload time</p>
+      <div class="key marks"><span><b>0</b> Missing</span><span><b>✓</b> Found in Fireflies</span><span><b>✓✓</b> Verified in R2</span><span><b>—</b> Unknown</span></div>
       <p id="inventory-message" role="status"></p>
       <div id="scroll-table" tabindex="0" role="region" aria-label="Meeting inventory, newest first" hidden>
         <table id="inventory">
-          <thead><tr><th>Meeting · SAST</th><th>Recording</th><th>Transcript</th><th>Summary</th><th>Moved to R2</th><th>Needs attention</th></tr></thead>
+          <thead><tr><th>Meeting · SAST</th><th>Recording</th><th>Transcript</th><th>Summary</th><th>Copied to R2</th><th>What to do</th></tr></thead>
           <tbody id="meetings"></tbody>
         </table>
       </div>
-      <p class="key">Ticks reflect the last comparison. Check playback warnings separately. Manage originals in Fireflies.</p>
+      <p class="key">R2 holds the recording in an MP3 and the text in a JSON file. A matching copy can still have a playback problem. Renaming changes both filenames in R2 and leaves Fireflies unchanged.</p>
       <dialog id="rename-dialog" aria-labelledby="rename-title">
         <form id="rename-form">
           <h2 id="rename-title">Rename both R2 files</h2>

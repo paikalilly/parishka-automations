@@ -24,6 +24,21 @@
 #inventory .issue,#inventory .missing{color:var(--error)}
 #inventory .moved{width:17%;color:var(--text-muted)}
 #inventory .rename{display:block}
+#review-guide{font-size:15px;line-height:1.55;max-width:70ch;margin:6px 0 14px}
+.marks{display:flex;gap:4px 16px;flex-wrap:wrap}
+.marks b{font-family:system-ui}
+.scan-times,#run-details{font-size:13px;color:var(--text-muted);line-height:1.6}
+#run-details summary{cursor:pointer;color:var(--accent)}
+#run-details[open]{flex-basis:100%}
+#run-details a{margin-right:14px}
+#run-details p{margin-top:5px}
+#inventory .review{width:25%;line-height:1.5}
+#inventory .review strong{font-weight:600}
+#inventory .review p{margin:3px 0 0}
+#inventory .matched-label{color:var(--action)}
+#inventory .title-prefix{color:var(--text-muted);font-size:12px}
+#inventory a{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+#inventory .rename{font-size:13px;text-decoration:underline;text-underline-offset:3px}
 #rename-dialog{background:var(--node);color:var(--text-normal);width:min(490px,94vw);padding:24px;border-radius:16px;border:1px solid var(--rule);font-size:14px}
 #rename-dialog::backdrop{background:#0009}
 #rename-dialog form{display:grid;gap:12px;overflow-wrap:anywhere}
@@ -36,8 +51,19 @@
   #inventory thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
   #inventory tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--rule);padding-block:9px}
   #inventory tbody :is(td,th){width:auto;border:none;padding:5px}
-  #inventory tbody :is(th,.moved,td:last-child){grid-column:1/-1}
+  #inventory tbody th,#inventory tbody .moved,#inventory tbody .review{grid-column:1/-1;width:100%;text-align:left}
+  #inventory tbody .moved{color:var(--text-muted);font-size:12px;margin:3px 0}
+  #inventory tbody .review{font-size:14px;padding-bottom:9px}
+  #inventory tbody .tick{padding-block:9px;background:var(--wash)}
+  #inventory tbody th{margin:2px 0 6px;font-size:15px}
+  #inventory small{font-size:13px}
+  #scroll-table{max-height:none;overflow:visible}
+  .inventory-tools{gap:6px;position:sticky;top:0;z-index:2;padding:6px 0;background:var(--background-primary);border-bottom:1px solid var(--faint-rule)}
+  #archive-panel .inventory-tools button{font-size:13px;min-height:40px;padding-inline:8px}
+  #archive-panel #refresh{border:0;padding-inline:0;color:var(--action)}
+  .run-bar{gap:5px}
+  .marks{font-size:12px;display:grid;grid-template-columns:1fr 1.35fr}
   #inventory .tick::before{content:attr(data-label);display:block;font:12px var(--body-font);letter-spacing:0;text-transform:capitalize;color:var(--text-muted)}
-  #inventory .moved::before{content:"Moved to R2 · "}
+  #inventory .moved::before{content:"Copied to R2 · "}
   .inventory-tools button{padding:6px 9px}
 }
