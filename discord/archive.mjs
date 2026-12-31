@@ -40,19 +40,21 @@ function completeImage(bytes,a){
 async function download(url,a){
  let candidate
  for(let attempt=0;attempt<3;attempt++){
-  const r=await fetch(url,{redirect:'error',headers:{'Accept-Encoding':'identity','Cache-Control':'no-transform',Accept:'*/*'},signal:AbortSignal.timeout(60000)})
+  const accept=a.content_type==='image/webp'?'image/webp,image/*;q=0.8,*/*;q=0.5':'*/*'
+  const r=await fetch(url,{redirect:'error',headers:{'Accept-Encoding':'identity','Cache-Control':'no-transform',Accept:accept},signal:AbortSignal.timeout(60000)})
   const type=r.headers.get('content-type')?.split(';')[0]
   const size=r.headers.get('content-length')
   const bytes=Buffer.from(await r.arrayBuffer())
   console.log('Attachment response',r.status,type?.replace(/[^a-z0-9+./-]/gi,'').slice(0,48),size,bytes.length,'expected',a.size,a.content_type)
   if(r.status!==200||type==='text/html'&&a.content_type!=='text/html')continue
   if(!r.headers.has('content-encoding')&&size!==null&&Number(size)!==bytes.length)continue
-  if(bytes.length===a.size)return bytes
+  const pngSource=type==='image/png'&&a.content_type==='image/webp'
+  if(bytes.length===a.size&&!pngSource)return {bytes,type}
   // Only accept a size discrepancy for a complete, repeatable original CDN image.
-  if(url.hostname!=='cdn.discordapp.com'||type!==a.content_type||Number(size)!==bytes.length||!completeImage(bytes,a))continue
+  if(url.hostname!=='cdn.discordapp.com'||(!pngSource&&type!==a.content_type)||Number(size)!==bytes.length||!completeImage(bytes,{...a,content_type:type}))continue
   if(candidate===hash(bytes)){
    console.log('Attachment verified twice against the original CDN despite a metadata size difference')
-   return bytes
+   return {bytes,type}
   }
   candidate=hash(bytes)
  }
@@ -95,11 +97,13 @@ async function messages(n){
    for(const a of m.attachments){
     const url=new URL(a.url)
     if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
-    const path=files[a.id]?.path||location(n.folder,attachmentName(a))
+    let path=files[a.id]?.path||location(n.folder,attachmentName(a))
     let bytes=await read(path)
     if(!bytes){
      console.log('Downloading attachment ('+a.size+' bytes)')
-     bytes=await download(url,a)
+     const source=await download(url,a)
+     bytes=source.bytes
+     if(!files[a.id]&&source.type==='image/png'&&a.content_type==='image/webp')path=path.replace(/\.webp$/i,'.png')
      if(files[a.id]&&hash(bytes)!==files[a.id].digest)throw Error('Original attachment changed')
      await fs.writeFile(path,bytes,{flag:'wx'})
      console.log('Attachment saved')
