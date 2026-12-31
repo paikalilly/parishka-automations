@@ -48,7 +48,7 @@ async function client(phase){
   })
  })
  await fs.mkdir(dir)
- const setup=JSON.parse(ob('sync-setup','--vault',vault,'--json','--device-name','Discord Archive',...(env.OBSIDIAN_VAULT_PASSWORD?['--password',env.OBSIDIAN_VAULT_PASSWORD]:[])))
+ const setup=JSON.parse(ob('sync-setup','--vault',vault,'--json','--device-name','Discord import',...(env.OBSIDIAN_VAULT_PASSWORD?['--password',env.OBSIDIAN_VAULT_PASSWORD]:[])))
  if(setup.vaultId!==vault)throw Error('Vault mismatch')
  ob('sync-config','--mode','pull-only','--configs','','--file-types','image,audio,video,pdf,unsupported')
  await sync(phase)
