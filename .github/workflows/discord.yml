@@ -1,0 +1,44 @@
+name: Discord to Obsidian
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: register, channel ID, or all
+        required: true
+        default: register
+      server:
+        required: true
+        default: '765724549676269598'
+permissions:
+  contents: read
+concurrency:
+  group: discord-obsidian
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main' && inputs.server == '765724549676269598'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: discord
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: inputs.scope == 'register'
+        run: node api.mjs register
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      - if: inputs.scope != 'register'
+        run: npm ci --no-audit --no-fund
+      - if: inputs.scope != 'register'
+        run: node sync.mjs
+        env:
+          SCOPE: ${{ inputs.scope }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          OBSIDIAN_AUTH_TOKEN: ${{ secrets.OBSIDIAN_AUTH_TOKEN }}
+          OBSIDIAN_VAULT_PASSWORD: ${{ secrets.OBSIDIAN_VAULT_PASSWORD }}
