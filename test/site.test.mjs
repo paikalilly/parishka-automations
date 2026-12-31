@@ -21,7 +21,7 @@ function fixture(){
     }},
     FIREFLIES_WORKFLOW_TOKEN:'fake'
   };
-  const site=createSite({githubFetch:async()=>{requests++;return Response.json({value:'6200000000'})}});
+  const site=createSite({githubFetch:async()=>{requests++;return Response.json({state:'active'})}});
   const get=(path,cookie='')=>site.fetch(new Request(root+path,{headers:{cookie}}),env);
   const post=(path,body,origin=root,cookie='')=>site.fetch(new Request(root+path,{method:'POST',body,
     headers:{cookie,Origin:origin,'X-Automation-Request':'1','Content-Type':'application/x-www-form-urlencoded',

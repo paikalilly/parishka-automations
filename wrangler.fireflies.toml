@@ -2,8 +2,8 @@
 # wrangler deploy --config wrangler.fireflies.toml --keep-vars
 # Set or rotate SITE_AUTH with python -B scripts/set_site_pin.py.
 # FIREFLIES_WORKFLOW_TOKEN stays on the Worker. Never commit secret values.
-# The GitHub token needs Actions write and Variables read on this repository.
-# AUDIO_LIMIT_BYTES belongs in GitHub Actions repository variables.
+# The fine-grained token needs Actions read and write on this repository only.
+# The Worker and exporter share scripts/fireflies_limits.json.
 name = "parishka-automations-api"
 main = "worker/site.mjs"
 compatibility_date = "2026-12-30"

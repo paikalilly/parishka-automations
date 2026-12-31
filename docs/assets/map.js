@@ -1,4 +1,4 @@
-import { refreshArchive, stopWatching } from './recordings.js?v=6';
+import { refreshArchive, stopWatching } from './recordings.js?v=7';
 
 const el = id => document.getElementById(id);
 const nodes = {

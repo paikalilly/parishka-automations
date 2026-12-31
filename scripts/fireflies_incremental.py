@@ -13,7 +13,7 @@ from tempfile import SpooledTemporaryFile
 
 from botocore.exceptions import ClientError
 import fireflies as ff
-from fireflies_cloud import Budget, RESERVE
+from fireflies_cloud import AUDIO_LIMIT_BYTES, Budget, RESERVE
 
 KEY = "fireflies_inventory.csv"
 PARTS = {"mp3": ("audio_status", "r2_audio"), "json": ("metadata_status", "r2_metadata")}
@@ -630,7 +630,9 @@ def main():
     client = ff.boto3.client("s3", endpoint_url=cfg["R2_ENDPOINT"], region_name="auto",
                              aws_access_key_id=cfg["R2_ACCESS_KEY_ID"],
                              aws_secret_access_key=cfg["R2_SECRET_ACCESS_KEY"])
-    return export(client, mode, int(os.getenv("AUDIO_LIMIT_BYTES") or 0),
+    # A repository variable can lower the ceiling. Local writes still require an explicit limit.
+    default_limit = AUDIO_LIMIT_BYTES if os.getenv("GITHUB_ACTIONS") == "true" else 0
+    return export(client, mode, int(os.getenv("AUDIO_LIMIT_BYTES") or default_limit),
                   int(os.getenv("BATCH_SIZE") or 0))
 
 

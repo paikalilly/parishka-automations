@@ -64,6 +64,17 @@ test('PIN required even for the inventory, no separate deletion route',async()=>
     assert.equal((await site.fetch(req,env)).status,action==='delete'?404:401);
   }
 });
+test('the limit includes every object and space for temporary copies and reports',async()=>{
+  const {read,rename,records}=fixture();
+  const {data}=await read();
+  assert.equal(data.limitBytes,6200000000);
+  assert.equal(data.remainingBytes,6200000000-2000000-5-records.get(key).size);
+  records.set('other',{key:'other',size:data.remainingBytes-4});
+  assert.equal((await read()).data.remainingBytes,4);
+  assert.equal((await rename()).status,409);
+  assert.equal(records.size,4);
+  assert.ok(records.has('Demo - A.mp3') && records.has('Demo - A.json'));
+});
 test('only a confirmed anomaly can change both names, retaining evidence',async()=>{
   const {read,rename,records}=fixture();
   const [before]=(await read()).data.rows;

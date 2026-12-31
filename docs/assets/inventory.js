@@ -156,12 +156,15 @@ export async function refreshInventory(notice=''){
   loading=true;
   get('scan-summary').textContent='Checking the saved inventory…';
   storage.textContent='Checking archived files…';
+  get('audio-budget').textContent='';
   if(!rows.length)coverage.textContent='Reading the saved scan time…';
   try{
     const response=await fetch('/api/fireflies/inventory',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
     if(response.status===401){location.reload();return}
     if(!response.ok)throw Error();
     const data=await response.json();
+    get('audio-budget').textContent='Audio limit · '+(data.limitBytes/1e9).toFixed(1)+' GB · '+
+      Math.floor(data.remainingBytes/1e6)+' MB available for new files';
     const changed=revision!==data.revision;
     rows=data.rows;
     revision=data.revision;

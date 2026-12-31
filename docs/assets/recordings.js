@@ -1,4 +1,4 @@
-import {refreshInventory} from './inventory.js?v=6';
+import {refreshInventory} from './inventory.js?v=7';
 const get = id=>document.getElementById(id);
 const repo='paikalilly/parishka-automations';
 const publicRuns='https://api.github.com/repos/'+repo+'/actions/workflows/fireflies.yml/runs?event=workflow_dispatch&branch=main&per_page=1';
@@ -35,6 +35,7 @@ async function api(action,method='GET'){
     return {};
   }
   const data=await r.json();
+  if(method==='POST' && [403,409,503].includes(r.status) && data.error)return {rejected:data.error};
   if(!r.ok && method==='POST')throw Error();
   return r.ok?data:{};
 }
@@ -107,12 +108,11 @@ export async function refreshArchive(automatic=false){
       button.hidden=false;
       workflow.hidden=true;
       note.textContent='Copies missing files, verifies the archive and updates the exceptions report. Originals stay in Fireflies.';
-    }else if(access.limitMissing){
-      note.textContent='Copying unavailable';
-      get('setup-note').textContent+=' GitHub needs a storage limit before copying can start.';
+    }else if(access.authorisationMissing){
+      note.textContent='GitHub authorisation needed to start an export.';
+      get('setup-note').textContent+=' Save the GitHub token in Cloudflare, then refresh status.';
     }else{
-      note.textContent='Copying unavailable';
-      get('setup-note').textContent+=' Starting an export requires GitHub authorisation and a storage limit.';
+      note.textContent='Could not check the workflow. Refresh status to retry.';
     }
   }catch{
     state.textContent='Could not read the latest run. Refresh to retry.';
@@ -127,6 +127,11 @@ button.addEventListener('click',async()=>{
   showRun(null);
   try{
     const result=await api('run','POST');
+    if(result.rejected){
+      state.textContent='Export did not start';
+      note.textContent=result.rejected;
+      return;
+    }
     if(!result.accepted)throw Error();
     sent=result.id||true;
     sentAt=Date.now();

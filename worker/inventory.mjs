@@ -1,3 +1,4 @@
+import limits from '../scripts/fireflies_limits.json' with {type:'json'};
 const key = 'fireflies_inventory.csv';
 const fields = ['id','title','date','fireflies_status','r2_audio','r2_metadata','audio_status',
   'metadata_status','mp3_bytes','json_bytes','mp3_etag','json_etag','audit_result','issue'];
@@ -47,13 +48,15 @@ function encode({columns,rows}) {
 }
 async function load(bucket) {
   const csv = await bucket.get(key);
-  if (!csv?.body || csv.size > 2_000_000) throw Error();
+  if (!csv?.body || csv.size > limits.reserveBytes) throw Error();
   const table = parseCSV(await csv.text());
   const files = new Map(), counts = new Map();
-  let cursor;
+  let cursor, used=0;
   do {
     const page = await bucket.list({cursor});
     for (const obj of page.objects) {
+      if(!Number.isSafeInteger(obj.size) || obj.size<0)throw Error();
+      used+=obj.size;
       const suffix = obj.key.slice(obj.key.lastIndexOf(' - ')+3);
       if (!obj.key.includes(' - ') || !/^[\w-]+\.(mp3|json)$/.test(suffix)) continue;
       files.set(obj.key,obj);
@@ -62,7 +65,8 @@ async function load(bucket) {
     cursor = page.truncated ? page.cursor : undefined;
     if (page.truncated && !cursor) throw Error();
   } while (cursor);
-  return {...table,files,counts,revision:csv.etag};
+  const remainingBytes=Math.max(0,limits.audioLimitBytes-used-limits.reserveBytes);
+  return {...table,files,counts,revision:csv.etag,remainingBytes};
 }
 function describe(r,table) {
   const issues = new Set((r.issue||'').split(' | ').filter(Boolean));
@@ -128,6 +132,8 @@ async function rename(bucket,table,input) {
   requireMatch(item.rename,'Only an anomaly with one intact file pair can be renamed.');
   const stem = input.name+' - '+r.id;
   const original = parts.map(([,col])=>table.files.get(r[col]));
+  requireMatch(original.reduce((sum,obj)=>sum+obj.size,0)<=table.remainingBytes,
+    'The temporary copies would exceed the audio limit. Both original names were kept.');
   const targets = parts.map(([ext])=>stem+'.'+ext);
   requireMatch(targets.every(t=>!table.files.has(t)),'This name is already in use.');
   const saved = [];
@@ -141,7 +147,7 @@ async function rename(bucket,table,input) {
   r.moved_sast = item.moved;
   r.moved_estimated = item.estimated?'Yes':'';
   const csv = encode(table);
-  requireMatch(csv.byteLength<=2_000_000);
+  requireMatch(csv.byteLength<=limits.reserveBytes);
   const updated = await bucket.put(key,csv,{onlyIf:{etagMatches:table.revision},
     httpMetadata:{contentType:'text/csv; charset=utf-8',cacheControl:'private, no-store'}});
   requireMatch(updated);
@@ -187,6 +193,7 @@ export async function inventoryRequest(request,bucket,json) {
     }
     const rows = table.rows.map(r=>describe(r,table)).sort((a,b)=>b.date-a.date);
     return json({rows,revision:table.revision,through:table.rows[0].last_success || null,
+      limitBytes:limits.audioLimitBytes,remainingBytes:table.remainingBytes,
       scanned:table.rows.reduce((s,r)=>r.inventory_sast>s?r.inventory_sast:s,'')});
   } catch (error) {
     if (error instanceof Conflict) return json({error:error.message},409);

@@ -1,9 +1,13 @@
 """Manual cloud runner. Uses the existing Fireflies exporter functions."""
+import json
 import os
+from pathlib import Path
 import sys
 import fireflies as ff
 
-RESERVE = 2_000_000
+_limits = json.loads(Path(__file__).with_name("fireflies_limits.json").read_text(encoding="utf-8"))
+AUDIO_LIMIT_BYTES = _limits["audioLimitBytes"]
+RESERVE = _limits["reserveBytes"]
 MODES = ('Check only', 'Check and save report', 'Copy missing and verify')
 
 
@@ -16,7 +20,7 @@ class Budget:
                 if obj.get('StorageClass', 'STANDARD') != 'STANDARD':
                     raise ValueError('Check storage class')
                 total += obj['Size']
-        self.left = limit - total
+        self.left = min(limit, AUDIO_LIMIT_BYTES) - total
         if self.left < RESERVE:
             raise ValueError('No space reserved for report')
         self.blocked = False
