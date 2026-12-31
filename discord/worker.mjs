@@ -29,7 +29,7 @@ async function dispatch(env,i,scope){
  try {
   // Start the requested import directly, independently of the reply tracker.
   const r=await fetch('https://api.github.com/repos/paikalilly/parishka-automations/actions/workflows/discord.yml/dispatches',{
-   method:'POST',redirect:'error',
+   method:'POST',redirect:'manual',
    headers:{Authorization:'Bearer '+env.ACTIONS_TOKEN,'User-Agent':'parishka-discord',
     'Content-Type':'application/json','X-GitHub-Api-Version':'2026-03-10'},
    body:JSON.stringify({ref:'main',inputs:{scope,server:i.guild_id}})
@@ -49,7 +49,7 @@ async function dispatch(env,i,scope){
     if(ack.ok)return
    }
   }
- }catch{console.warn('Dispatch or reply tracking could not be confirmed')}
+ }catch(e){console.warn('Dispatch or reply tracking could not be confirmed',e.name)}
  // Never replay a dispatch when only the acknowledgement failed.
  for(const delay of [600,1800,3500]){
   await new Promise(resolve=>setTimeout(resolve,delay))
@@ -58,7 +58,7 @@ async function dispatch(env,i,scope){
 }
 async function edit(token,content){
  const r=await fetch('https://discord.com/api/v10/webhooks/'+app+'/'+encodeURIComponent(token)+'/messages/@original',{
-  method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},
+  method:'PATCH',redirect:'manual',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({content,flags:4,embeds:[],allowed_mentions:{parse:[]}}),
   signal:AbortSignal.timeout(6000)
  })
@@ -70,7 +70,7 @@ export class ArchiveReply {
  constructor(ctx,env){this.store=ctx.storage;this.env=env}
  async github(path){
   const r=await fetch('https://api.github.com/repos/paikalilly/parishka-automations/actions/'+path,{
-   method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),
+   method:'GET',redirect:'manual',signal:AbortSignal.timeout(8000),
    headers:{Authorization:'Bearer '+this.env.ACTIONS_TOKEN,'User-Agent':'parishka-discord',
     'X-GitHub-Api-Version':'2026-03-10','Content-Type':'application/json','Cache-Control':'no-cache'},
   })
