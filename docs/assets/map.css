@@ -1,0 +1,89 @@
+:root{--accent:#bdbce8;--node:#2c2c2c;--linewidth:1.6;--side:clamp(212px,20.5vw,276px)}
+:root[data-theme=light]{--accent:#594884;--node:#f6f3ef}
+.header-inner,.workspace{max-width:1600px;margin:auto}
+.header-inner{height:clamp(74px,10.9vh,92px);padding:0 3%}
+.signature{font:italic 43px/1.3 Georgia,serif;letter-spacing:-.055em;text-decoration:none;
+  padding-right:5px;background:var(--title-gradient);background-clip:text;color:transparent}
+button,.cta,button.text-button{border-radius:10px;font-size:16px;letter-spacing:0;text-transform:none;
+  font-weight:400;padding:9px 17px;min-height:44px;line-height:1.5}
+button.text-button{border:1px solid var(--rule);color:var(--text-normal)}
+.workspace{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:calc(100dvh - 92px)}
+.rail{padding:32px 18px;border-right:1px solid var(--rule)}
+.eyebrow,.offline small{font-size:12px;text-transform:uppercase;line-height:1.6;letter-spacing:.17em;color:var(--text-muted)}
+.rail p{padding:0 12px 18px}
+.rail a{display:flex;align-items:center;justify-content:space-between;line-height:1.35;
+  padding:13px 12px;border-radius:10px;border:1px solid transparent;
+  text-decoration:none;color:var(--text-normal);margin-bottom:6px;font-size:clamp(15px,1.32vw,17px)}
+.rail a:first-child{margin-bottom:22px}
+.rail a:hover{background:var(--wash)}
+.rail a[aria-current]{color:var(--accent);border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 11%,transparent)}
+.rail a[aria-current=location]{border-color:transparent}
+.rail a[aria-current=location]::after{content:"";height:8px;width:8px;border-radius:50%;background:var(--action)}
+.rail .offline{font-size:14px;margin-top:25px;color:var(--text-muted)}
+.offline small{font-size:10px;letter-spacing:.09em}
+.desk{min-width:0;padding:clamp(20px,3.4vh,34px) clamp(22px,2.85vw,52px) 40px}
+.desk h1{font-size:clamp(24px,2.27vw,32px);line-height:1.4;font-weight:400;letter-spacing:-.02em}
+#description{color:var(--text-muted);line-height:1.5;margin-top:6px;font-size:clamp(14px,1.34vw,17px)}
+.diagram{margin:15px 0 11px;background:radial-gradient(var(--faint-rule) .8px,transparent .95px) center/24px 24px}
+#map{display:block;width:100%;max-height:max(415px,59vh);overflow:visible;text-anchor:middle}
+#map text{font-family:var(--body-font);font-weight:400;user-select:none}
+.app rect{fill:var(--node);stroke:var(--text-muted);stroke-width:1.2}
+.app text{font-size:18px;fill:var(--text-normal)}
+.connection{cursor:pointer;outline:none}
+.connection text{font-size:15px;fill:var(--text-muted);stroke:var(--background-primary);stroke-width:6px;paint-order:stroke}
+.wire{stroke:var(--text-muted);stroke-width:var(--linewidth);fill:none}
+.hit{stroke-width:19px;stroke:transparent;fill:none;pointer-events:stroke}
+circle.hit{stroke:none;pointer-events:all}
+.dot{fill:var(--action);stroke:var(--background-primary);stroke-width:2.5px}
+.ring{fill:none;stroke:transparent}
+.connection,.app,#compact-map button{transition:opacity .23s ease}
+.filtered :is(.app,.connection,#compact-map button):not(.active){opacity:.35}
+.filtered .connection:not(.active) .dot{fill:var(--text-normal)}
+.filtered :is(.connection,#compact-map button):is(:hover,:focus-visible){opacity:1}
+.connection:is(.active,:hover,:focus-visible) .wire,.app.active rect{stroke:var(--accent);stroke-width:2.8px}
+.connection:is(.active,:hover,:focus-visible) text,.app.active text{fill:var(--accent)}
+.connection:is(.active,:hover,:focus-visible) .dot{r:8;fill:var(--action)}
+.connection:is(.active,:hover,:focus-visible) .ring{stroke:var(--action);stroke-width:1.5px}
+.connection:focus-visible .ring{stroke-width:3px}
+#commands{border-top:1px solid var(--rule);padding-top:19px}
+#selection{margin-bottom:4px}
+.bar,.buttons,.details{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bar,.details{justify-content:space-between}
+.bar>div:first-child{flex:1 1 260px}
+#info{margin-top:-13px}
+#explanation,#run-state{color:var(--action);line-height:1.5}
+#archive-note{line-height:1.55;margin-top:6px}
+.cta{display:inline-flex;align-items:center;background:var(--action);color:var(--action-ink);text-decoration:none}
+.cta:hover{background:color-mix(in srgb,var(--action) 85%,var(--background-primary))}
+.details{margin-top:16px;color:var(--text-muted);font-size:13px}
+#sync-panel,#inbox-panel{margin-top:12px;border:none;padding:0}
+#compact-map{display:none}
+@media(max-width:1000px){
+  .rail{padding-inline:10px}.desk{padding-inline:19px}
+  #info{margin-top:6px}.bar{gap:14px}.rail a{padding-inline:10px}
+}
+@media(max-width:900px){
+  .header-inner{height:68px;padding-inline:20px}.signature{font-size:34px}
+  .workspace{display:block}.rail{padding:8px 15px;border:0;border-bottom:1px solid var(--rule)}
+  .rail p{display:none}.rail,#routes{display:flex;align-items:center;gap:4px}
+  .rail{overflow-x:auto;scrollbar-width:thin}#routes,.rail a{flex-shrink:0}
+  .rail a,.rail a:first-child,.rail .offline{margin:0;padding:10px;font-size:14px;gap:8px}
+  .desk{padding-top:18px}.desk h1{font-size:24px}#description{font-size:15px}
+}
+@media(max-width:700px){
+  #map{display:none}#compact-map{display:grid;gap:4px}
+  #compact-map button{padding:0;border:0;display:grid;grid-template-columns:31% 38% 31%;align-items:center;min-height:46px}
+  #compact-map span{font-size:clamp(11px,3.1vw,15px);position:relative}
+  #compact-map span:not(:nth-child(2)){border:1px solid var(--text-muted);padding:8px 1px;border-radius:9px;background:var(--node)}
+  #compact-map span:nth-child(2){padding-bottom:15px;color:var(--text-muted)}
+  #compact-map span:nth-child(2)::before{content:"";position:absolute;top:70%;height:1px;background:currentColor;left:0;right:0}
+  #compact-map span:nth-child(2)::after{content:"";position:absolute;top:70%;left:50%;transform:translate(-50%,-50%);background:var(--action);border-radius:50%;width:9px;height:9px;border:2px solid var(--background-primary)}
+  #compact-map button.active span{color:var(--accent);border-color:var(--accent);border-width:2px}
+  #compact-map button.active span:nth-child(2)::after{outline:1px solid var(--action);width:12px;height:12px}
+  .desk{padding-inline:15px}.diagram{margin-top:12px}
+  .buttons{gap:8px}button,.cta,button.text-button{font-size:14px;padding-inline:12px}
+  .details{gap:6px}.eyebrow{font-size:11px}#commands{padding-top:13px}
+}
+@media(prefers-reduced-motion:reduce){.app,.connection,#compact-map button{transition:none}}
+@media(forced-colors:active){.signature{color:CanvasText}.app rect{fill:Canvas;stroke:CanvasText}.wire,.dot{stroke:CanvasText}}

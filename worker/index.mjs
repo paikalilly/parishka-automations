@@ -1,12 +1,16 @@
 import { authorize } from './access.mjs';
+import { archiveRequest } from './fireflies.mjs';
 const ROUTES=new Map([
+  ['/api/fireflies/sign-in',{method:'GET',archive:'sign-in'}],
+  ['/api/fireflies/ready',{method:'GET',archive:'ready'}],
+  ['/api/fireflies/run',{method:'POST',archive:'run'}],
   ['/api/inbox/preview',{method:'GET',path:'/preview'}],
   ['/api/inbox/import',{method:'POST',path:'/import'}]
 ]);
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
 /* Separate dependencies for deterministic, offline tests. */
-export function createWorker({authorizeRequest=authorize}={}){
+export function createWorker({authorizeRequest=authorize,githubFetch=fetch}={}){
  return {
   async fetch(request,env){
    const url=new URL(request.url),route=ROUTES.get(url.pathname);
@@ -18,7 +22,11 @@ export function createWorker({authorizeRequest=authorize}={}){
    const origin=request.headers.get('Origin');
    if(origin!==null&&origin!==url.origin)return json({error:'Cross-origin requests are not accepted.'},403);
    if(request.method==='POST'&&(origin!==url.origin||request.headers.get('X-Automation-Request')!=='1'))
-     return json({error:'Import must originate from the dashboard.'},403);
+     return json({error:'Request must originate from the dashboard.'},403);
+   if(route.archive){
+     if(request.body!==null)return json({error:'No input accepted.'},400);
+     return archiveRequest(route.archive,env,githubFetch,json);
+   }
    if(!env.INBOX_WORKER||typeof env.CONTROL_TOKEN!=='string'||env.CONTROL_TOKEN.length<32||typeof env.EXPECTED_DESTINATION!=='string'||!env.EXPECTED_DESTINATION.trim())
      return json({error:'Configure the Inbox service binding and its server credentials.'},503);
    try{
