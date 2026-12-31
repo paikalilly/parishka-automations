@@ -66,11 +66,13 @@ async function messages(n){
     const path=files[a.id]?.path||location(n.folder,attachmentName(a))
     let bytes=await read(path)
     if(!bytes){
+     console.log('Downloading attachment ('+a.size+' bytes)')
      const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(180000)})
      if(!r.ok)throw Error('Attachment download failed '+r.status)
      bytes=Buffer.from(await r.arrayBuffer())
      if(bytes.length!==a.size)throw Error('Incomplete file')
      await fs.writeFile(path,bytes,{flag:'wx'})
+     console.log('Attachment saved')
      downloaded=true
     }
     if(bytes.length!==a.size)throw Error('Attachment mismatch')
@@ -86,6 +88,7 @@ async function messages(n){
 }
 const appId='1580003084501909548'
 export async function archive(scope){
+ console.log('Reading Discord channels and active threads')
  await identity()
  const channels=await api('guilds/'+guild+'/channels')
  const active=(await api('guilds/'+guild+'/threads/active')).threads
@@ -107,10 +110,12 @@ export async function archive(scope){
  }
  let restored=false
  const update=async(c,parent,folder)=>{
+  console.log(parent?'Reading thread':'Reading channel')
   const n=notes[c.id]??={id:c.id,messages:{}}
   Object.assign(n,{name:c.name,parent,folder})
   if(folder)await fs.mkdir(folder,{recursive:true})
   if(![15,16].includes(c.type)&&await messages(n))restored=true
+  console.log('Collected '+Object.keys(n.messages).length+' messages')
   n.synced=new Date().toISOString()
  }
  for(const c of selected){
@@ -118,6 +123,7 @@ export async function archive(scope){
   const folder=category?clean(category.name):''
   await update(c,null,folder)
   if([2,13].includes(c.type))continue
+  console.log('Reading archived threads')
   const ts=[...active.filter(t=>t.parent_id===c.id),...await threads(c)]
   for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,folder)
  }

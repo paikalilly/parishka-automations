@@ -1,4 +1,5 @@
-import {execFileSync} from 'node:child_process'
+import {execFileSync,spawn} from 'node:child_process'
+import {createInterface} from 'node:readline'
 import {createHash} from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -8,31 +9,58 @@ const env=process.env
 if(env.GITHUB_ACTIONS!=='true'||!env.RUNNER_TEMP||!env.OBSIDIAN_AUTH_TOKEN||!env.DISCORD_BOT_TOKEN)throw Error('Missing Actions credentials')
 const vault='3f74c3b4485ba6dcdad77b547602dbd5'
 const cli=fileURLToPath(new URL('node_modules/obsidian-headless/cli.js',import.meta.url))
-async function client(){
+async function client(phase){
+ console.log(phase+' — connecting to parishka')
  const root=await fs.mkdtemp(path.join(env.RUNNER_TEMP,'discord-'))
  const dir=path.join(root,'vault')
+ const options={cwd:root,stdio:['ignore','pipe','pipe'],env:{PATH:env.PATH,HOME:root,XDG_CONFIG_HOME:path.join(root,'config'),OBSIDIAN_AUTH_TOKEN:env.OBSIDIAN_AUTH_TOKEN}}
  const ob=(...args)=>{
   let result
   try{
-   result=execFileSync(process.execPath,[cli,...args,'--path',dir],{cwd:root,encoding:'utf8',timeout:3600000,maxBuffer:64000000,stdio:['ignore','pipe','pipe'],env:{PATH:env.PATH,HOME:root,XDG_CONFIG_HOME:path.join(root,'config'),OBSIDIAN_AUTH_TOKEN:env.OBSIDIAN_AUTH_TOKEN}})
+   result=execFileSync(process.execPath,[cli,...args,'--path',dir],{...options,encoding:'utf8',timeout:60000})
   }catch(e){throw Error('Headless '+args[0]+' failed'+(/password/i.test(String(e.stdout)+String(e.stderr))?' — check OBSIDIAN_VAULT_PASSWORD':''))}
-  if(args[0]==='sync'&&!result.includes('Fully synced'))throw Error('Sync incomplete')
   return result
  }
+ const sync=label=>new Promise((resolve,reject)=>{
+  console.log(label+' — starting Headless Sync')
+  const child=spawn(process.execPath,[cli,'sync','--path',dir],options)
+  let last='',complete=false,progress=Date.now(),count=0
+  for(const stream of [child.stdout,child.stderr]){
+   createInterface({input:stream}).on('line',line=>{
+    const stage=line.match(/Fully synced|Upload complete|Uploading file|Downloaded|Downloading|Connecting|Disconnected from server|Removing local-only|Restoring|Reverting|Rejected server change|Merge failed|Retrying|Error|quota exceeded|file too large/i)?.[0]
+    if(!stage)return
+    if(stage==='Fully synced')complete=true
+    if(/complete|Downloaded|Fully synced/i.test(stage))progress=Date.now()
+    if(count++<10||count%1000===0)console.log(label+' — '+stage)
+    last=stage
+   })
+  }
+  const watchdog=setInterval(()=>{
+   console.log(label+' — last event: '+(last||'waiting for connection'))
+   if(Date.now()-progress>180000)child.kill('SIGKILL')
+  },30000)
+  child.on('error',()=>{clearInterval(watchdog);reject(Error(label+' could not start'))})
+  child.on('close',code=>{
+   clearInterval(watchdog)
+   if(code!==0||!complete)return reject(Error(label+' incomplete ('+(last||'no events')+')'))
+   console.log(label+' complete')
+   resolve()
+  })
+ })
  await fs.mkdir(dir)
  const setup=JSON.parse(ob('sync-setup','--vault',vault,'--json','--device-name','Discord Archive',...(env.OBSIDIAN_VAULT_PASSWORD?['--password',env.OBSIDIAN_VAULT_PASSWORD]:[])))
  if(setup.vaultId!==vault)throw Error('Vault mismatch')
- ob('sync-config','--mode','mirror-remote','--configs','','--file-types','image,audio,video,pdf,unsupported')
- ob('sync')
- return {ob,folder:path.join(dir,archiveRoot)}
+ ob('sync-config','--mode','pull-only','--configs','','--file-types','image,audio,video,pdf,unsupported')
+ await sync(phase)
+ return {ob,sync,folder:path.join(dir,archiveRoot)}
 }
-const first=await client()
+const first=await client('Vault download')
 await fs.mkdir(first.folder,{recursive:true})
 process.chdir(first.folder)
 const {changed,expected,removed}=await archive(env.SCOPE)
 first.ob('sync-config','--mode','bidirectional')
-first.ob('sync')
-const verify=await client()
+await first.sync('Archive upload')
+const verify=await client('Independent download')
 for(const [file,digest] of Object.entries(expected)){
  const bytes=await fs.readFile(path.join(verify.folder,file)).catch(()=>null)
  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Remote archive verification failed')
