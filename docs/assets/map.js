@@ -21,7 +21,7 @@ const descriptions = {
   overview:'Choose an automation in the sidebar or a dot for one connection.',
   inbox:'Move Todoist Inbox tasks into Notion.',
   thoughts:'Save Notion thoughts as Markdown in Obsidian.',
-  recordings:'Archive Fireflies audio and meeting details in Cloudflare R2 using GitHub Actions.',
+  recordings:'Fireflies → Cloudflare R2 → Obsidian (planned) · Manual archive via GitHub Actions',
   transcripts:'Follow a Fireflies transcript through GitHub to Obsidian.',
   whatsapp:'Save exported WhatsApp chats in Obsidian.',
   chatgpt:'Save ChatGPT conversations in Obsidian.',
@@ -109,7 +109,16 @@ function render(){
   el('explanation').textContent=overview?'View the latest Fireflies archive run.':
     step?'This connection is not set up on this dashboard.':'This automation is not set up on this dashboard.';
   el('shortcut').href=overview?'#recordings':step?'#'+route:'#overview';
-  el('shortcut').textContent=overview?'Save recordings':step?'Show full automation':'All automations';
+  el('shortcut').textContent=overview?'Fireflies inventory':step?'Show full automation':'All automations';
+  const toggle=el('toggle-map');
+  toggle.hidden=route!=='recordings';
+  const expand=show=>{
+    el('diagram').hidden=!show;
+    toggle.setAttribute('aria-expanded',String(show));
+    toggle.textContent=show?'Hide flowchart':'Show flowchart';
+  };
+  expand(route!=='recordings'||Boolean(step));
+  toggle.onclick=()=>expand(el('diagram').hidden);
   if(route==='recordings')refreshArchive();
   if(window.matchMedia('(max-width: 900px)').matches){
     const rail=document.querySelector('.rail'), item=rail.querySelector('[aria-current]');

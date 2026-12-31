@@ -1,3 +1,4 @@
+import {refreshInventory} from './inventory.js';
 const get = id=>document.getElementById(id);
 const repo='paikalilly/parishka-automations';
 const publicRuns='https://api.github.com/repos/'+repo+'/actions/workflows/fireflies.yml/runs?event=workflow_dispatch&branch=main&per_page=1';
@@ -37,6 +38,7 @@ async function recent(){
   return workflow_runs[0];
 }
 export async function refreshArchive(){
+  refreshInventory();
   if(busy)return;
   setBusy(true);
   state.textContent='Checking GitHub…';
@@ -65,7 +67,7 @@ export async function refreshArchive(){
     }else if(access.limitMissing){
       note.textContent='Copies are disabled until AUDIO_LIMIT_BYTES is set in GitHub Actions. Check only is available on GitHub.';
     }else{
-      note.textContent='Choose Run workflow on GitHub. Copying requires a storage limit. Keep your originals until the report is verified.';
+      note.textContent='Site runs unavailable. Use Check only on GitHub until workflow access and the storage limit are configured.';
     }
   }finally{setBusy(false)}
 }

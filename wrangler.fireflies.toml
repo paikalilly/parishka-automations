@@ -19,6 +19,10 @@ directory = "./docs"
 binding = "ASSETS"
 run_worker_first = true
 
+[[r2_buckets]]
+binding = "AUDIO"
+bucket_name = "audio"
+
 [[ratelimits]]
 name = "PIN_ATTEMPTS"
 namespace_id = "64107"

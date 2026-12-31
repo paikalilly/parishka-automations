@@ -1,6 +1,9 @@
 import { authorize } from './access.mjs';
 import { archiveRequest } from './fireflies.mjs';
+import { inventoryRequest } from './inventory.mjs';
 const ROUTES=new Map([
+  ['/api/fireflies/inventory',{method:'GET',inventory:true}],
+  ['/api/fireflies/rename',{method:'POST',inventory:true}],
   ['/api/fireflies/sign-in',{method:'GET',archive:'sign-in'}],
   ['/api/fireflies/ready',{method:'GET',archive:'ready'}],
   ['/api/fireflies/run',{method:'POST',archive:'run'}],
@@ -22,6 +25,7 @@ export function createWorker({authorizeRequest=authorize,githubFetch=fetch}={}){
    if(origin!==null&&origin!==url.origin)return json({error:'Cross-origin requests are not accepted.'},403);
    if(request.method==='POST'&&(origin!==url.origin||request.headers.get('X-Automation-Request')!=='1'))
      return json({error:'Request must originate from the dashboard.'},403);
+   if(route.inventory)return inventoryRequest(request,env.AUDIO,json);
    if(route.archive){
      if(request.body!==null)return json({error:'No input accepted.'},400);
      return archiveRequest(route.archive,env,githubFetch,json);

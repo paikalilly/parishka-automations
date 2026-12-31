@@ -50,7 +50,9 @@ SCAN = """id title date duration
               gist short_summary short_overview meeting_type topics_discussed transcript_chapters }"""
 AUDIT = """meeting_sast audit_result audio_checked audio_bytes_match playback
     text_checked transcript summary inventory_sast mp3_bytes mp3_etag json_bytes
-    json_etag audio_duration text_signature audio_issue text_issue""".split()
+    json_etag audio_duration text_signature audio_issue text_issue
+    source_recording source_transcript source_summary moved_sast moved_estimated
+    display_name last_success""".split()
 
 
 def signature(detail):
@@ -61,24 +63,45 @@ def signature(detail):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def inventory():
+def source_flags(detail):
+    def flag(value):
+        return "Present" if value else "Missing"
+    summary = detail["summary"] or {}
+    return dict(source_recording=flag(detail["audio_url"]),
+                source_transcript=flag(any((s.get(k) or "").strip()
+                                           for s in detail["sentences"] or [] for k in ("text", "raw_text"))),
+                source_summary=flag(any(str(summary.get(k) or "").strip() for k in
+                                        ("overview", "short_summary", "short_overview", "outline", "gist", "bullet_gist"))))
+
+
+def iso(moment):
+    return moment.astimezone(ff.dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def inventory(start, end):
     meetings = []
     seen = set()
     skip = 0
     while True:
-        page = graphql("""query Inventory($skip: Int!) {
-            transcripts(limit: 10, skip: $skip) { """ + SCAN + """ }
-        }""", {"skip": skip})["transcripts"]
+        # Fireflies excludes fromDate. Include the first millisecond of [start, end).
+        page = graphql("""query Inventory($skip: Int!, $start: DateTime!, $end: DateTime!) {
+            transcripts(fromDate:$start, toDate:$end, limit:10, skip:$skip) { audio_url """ + SCAN + """ }
+        }""", {"skip": skip, "start": iso(start - ff.dt.timedelta(milliseconds=1)),
+               "end": iso(end)})["transcripts"]
         if not isinstance(page, list):
             raise ValueError("Incomplete meeting list")
         for meeting in page:
+            when = ff.dt.datetime.fromtimestamp(int(meeting["date"]) / 1000, ff.SAST)
+            if not start <= when < end:
+                continue
             if not re.fullmatch(r"[A-Za-z0-9_-]+", meeting["id"]):
                 raise ValueError("Invalid ID")
             if meeting["id"] in seen:
                 raise RuntimeError("Inventory changed during pagination; restart the scan.")
             seen.add(meeting["id"])
             meetings.append(dict(id=meeting["id"], title=meeting["title"], date=int(meeting["date"]),
-                                 duration=meeting["duration"], signature=signature(meeting)))
+                                 duration=meeting["duration"], signature=signature(meeting),
+                                 flags=source_flags(meeting)))
         if len(page) < 10:
             break
         skip += len(page)
@@ -144,7 +167,7 @@ def reconcile(previous, current, archive):
         row = dict(previous.get(uid, {}))
         source = current.get(uid)
         if source:
-            row.update(title=source["title"], date=source["date"])
+            row.update(title=source["title"], date=source["date"], **source.get("flags", {}))
         elif files and not row:
             row["title"] = next(iter(files.values()))[0]["Key"].rsplit(" - ", 1)[0]
         row.update(id=uid, fireflies_status="Present" if source else "Absent")
@@ -456,12 +479,13 @@ def anomaly_report(rows, started, incomplete):
     lines = [
         "# Keep in Fireflies", "",
         started.strftime("Scan started %d %B %Y at %H:%M:%S SAST"), "",
-        f"**{len(keep)} of {len(present)} current recordings need review.** "
+        f"**{len(keep)} of {len(present)} inventoried recordings need review.** "
         f"{len(present) - len(keep)} passed the archive checks.", "",
     ]
     if incomplete:
         lines.extend([f"**{incomplete} checks incomplete.** Review the run before deleting anything.", ""])
-    lines.extend(["Keep any recordings added after the scan started. "
+    lines.extend(["Earlier meetings retain their last checks. Only the latest interval was scanned. "
+                  "Keep any recordings added after the scan started. "
                   "Use the report only if its date matches your latest completed run.", ""])
     if not keep:
         lines.append("No exceptions found in this scan.")
@@ -472,7 +496,7 @@ def anomaly_report(rows, started, incomplete):
             uid = row["id"]
             if not re.fullmatch(r"[A-Za-z0-9_-]+", uid):
                 raise ValueError("Invalid report ID")
-            title = markdown_cell(row["title"]) or "Untitled"
+            title = markdown_cell(row.get("display_name") or row["title"]) or "Untitled"
             link = f"[{title}](https://app.fireflies.ai/view/{uid})"
             reason = markdown_cell(reason_to_keep(row))
             lines.append(f"| {row['meeting_sast']} | {link} | {reason} | `{uid}` |")
@@ -493,6 +517,24 @@ def save_report(book, condition, started, incomplete):
     print("Verified report in R2:", REPORT_KEY)
 
 
+def checkpoint(rows):
+    # Never bootstrap by downloading the entire account if the private CSV disappears.
+    stamps = {r["last_success"] for r in rows.values() if r.get("last_success")}
+    if len(stamps) > 1:
+        raise ValueError("Inconsistent inventory checkpoint")
+    if stamps:
+        start = ff.dt.datetime.fromisoformat(stamps.pop())
+    else:
+        start = max(ff.dt.datetime.fromisoformat(r["inventory_sast"]) for r in rows.values())
+        # The original inventory scan was not a finished transfer. Resume at its first gap.
+        for row in rows.values():
+            if row["fireflies_status"] == "Present" and pending(row):
+                start = min(start, ff.dt.datetime.fromtimestamp(int(row["date"]) / 1000, ff.SAST))
+    if start.tzinfo is None:
+        raise ValueError("Missing checkpoint time zone")
+    return start
+
+
 def export(client, mode, limit=0, batch=0):
     copy = mode in ("Copy missing", "Copy missing and verify")
     save = mode != "Check only"
@@ -503,24 +545,35 @@ def export(client, mode, limit=0, batch=0):
     budget = Budget(client, limit) if save else None
     book = Inventory(client)
     condition = report_condition(client) if save else None
-    started = ff.dt.datetime.now(ff.SAST)
+    started = ff.dt.datetime.now(ff.SAST).replace(microsecond=0)
     previous = book.rows
-    current = {m["id"]: m for m in inventory()}
-    archive = ff.archive(client)
-    book.rows = reconcile(previous, current, archive)
+    start = checkpoint(previous)
+    if start >= started:
+        raise ValueError("Check inventory time")
+    print("Meeting window", iso(start), "to", iso(started), flush=True)
+    current = {m["id"]: m for m in inventory(start, started)}
+    archive = ff.archive(client) if current else {}
+    merged = dict(previous)
+    if current:
+        merged.update(reconcile({k: previous[k] for k in current if k in previous}, current,
+                                {k: archive[k] for k in current if k in archive}))
+    ordered = sorted(merged.values(), key=lambda r: (int(r.get("date") or 0), r["id"]), reverse=True)
+    book.rows = {r["id"]: r for r in ordered}
     work = []
     stamp = started.isoformat(timespec="seconds")
-    for uid, row in book.rows.items():
+    for number, row in enumerate(ordered, 1):
+        row.update(number=number, last_success=start.isoformat())
+        uid = row["id"]
+        if uid not in current:
+            continue
         old = previous.get(uid, {})
         files = archive.get(uid, {})
         row["inventory_sast"] = stamp
         if row.get("date"):
             row["meeting_sast"] = ff.dt.datetime.fromtimestamp(
                 int(row["date"]) / 1000, ff.SAST).strftime("%Y-%m-%d %H:%M")
-        if uid not in current:
-            if not all(unchanged(old, files, ext) for ext in PARTS):
-                row.update(audit_result="Review", issue="Archive changed or incomplete. Source absent")
-            continue
+        if pending(row):
+            row.update(moved_sast="", moved_estimated="")
         if row["transfer_issue"]:
             row.update(audit_result="Review", issue=row["transfer_issue"])
             continue
@@ -538,6 +591,10 @@ def export(client, mode, limit=0, batch=0):
     selected = work[:batch] if batch else work
     for number, (uid, checks) in enumerate(selected, 1):
         process(book, budget, book.rows[uid], current[uid], archive.get(uid, {}), checks, copy)
+        row = book.rows[uid]
+        if (row["audio_status"] == row["metadata_status"] == "Complete"
+                and any(ext not in archive.get(uid, {}) for ext in PARTS)):
+            row.update(moved_sast=ff.dt.datetime.now(ff.SAST).isoformat(timespec="seconds"), moved_estimated="")
         if save and (copy and any(ext not in archive.get(uid, {}) for ext in checks)
                      or number % 10 == 0 or number == len(selected)):
             book.save()
@@ -549,12 +606,18 @@ def export(client, mode, limit=0, batch=0):
             raise RuntimeError("Inventory read-back failed")
         print("Archive files created:", budget.writes)
     passed = sum(book.rows[uid]["audit_result"] == "Passed" for uid in current)
-    incomplete = sum(book.rows[uid]["audit_result"] == "Pending" or
+    incomplete = sum(bool(pending(book.rows[uid])) or book.rows[uid]["audit_result"] == "Pending" or
                      bool(book.rows[uid]["transfer_issue"]) or
                      "incomplete:" in book.rows[uid]["issue"] for uid in current)
     print("Passed:", passed, "Keep:", len(current) - passed, "Incomplete:", incomplete)
     if save:
         save_report(saved, condition, started, incomplete)
+        if not incomplete:
+            for row in book.rows.values():
+                row["last_success"] = stamp
+            book.save()
+            if Inventory(client).previous != book.previous:
+                raise RuntimeError("Checkpoint read-back failed")
     return int(bool(incomplete))
 
 

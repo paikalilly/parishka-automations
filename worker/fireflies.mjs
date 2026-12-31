@@ -1,4 +1,4 @@
-// This Worker has no Fireflies or R2 credentials. Only GitHub Actions runs the exporter.
+// Only GitHub Actions runs the exporter. The dashboard reads R2 via its bucket binding.
 const actions='https://api.github.com/repos/paikalilly/parishka-automations/actions/';
 const workflow='workflows/fireflies.yml/';
 const runs=workflow+'runs?event=workflow_dispatch&branch=main&per_page=1';

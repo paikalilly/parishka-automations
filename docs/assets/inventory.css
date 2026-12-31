@@ -1,0 +1,43 @@
+#toggle-map,#inventory .rename{color:var(--action);border:0;background:none;padding:3px 0;font-size:14px;min-height:36px}
+#toggle-map{margin-bottom:10px}
+#diagram[hidden],#archive-panel [hidden]{display:none}
+.inventory-tools{margin:10px 0 12px}
+.inventory-tools .buttons{gap:6px}
+.inventory-tools button,#archive-panel .cta,#archive-panel button{font-size:14px}
+.inventory-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--wash)}
+#coverage,.key,#inventory-message,.next-step{font-size:13px;color:var(--text-muted);line-height:1.65}
+#inventory-message,.key b{color:var(--action)}
+.key{margin:5px 0 15px}
+#inventory-message:not(:empty){margin:10px 0}
+#scroll-table{max-height:58vh;overflow:auto;border-block:1px solid var(--rule);margin:0 0 10px}
+#inventory{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;text-align:left;line-height:1.5}
+#inventory :is(th,td){font-weight:400;padding:12px 8px;vertical-align:middle;border-bottom:1px solid var(--faint-rule);overflow-wrap:anywhere}
+#inventory thead th{position:sticky;top:0;background:var(--node);white-space:nowrap;font-size:12px;color:var(--accent)}
+#inventory :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(4)){text-align:center}
+#inventory tbody th{width:31%;font-size:14px}
+#inventory small{display:block;color:var(--text-muted);font-size:12px}
+#inventory a{color:var(--text-normal);text-decoration:none}
+#inventory a:hover,#inventory .rename:hover,#toggle-map:hover{text-decoration:underline}
+#inventory tr:hover{background:var(--wash)}
+#inventory .tick{font:500 17px/1.5 system-ui;color:var(--accent)}
+#inventory .matched{letter-spacing:-2px;color:var(--action)}
+#inventory .issue,#inventory .missing{color:var(--error)}
+#inventory .moved{width:17%;color:var(--text-muted)}
+#inventory .rename{display:block}
+#rename-dialog{background:var(--node);color:var(--text-normal);width:min(490px,94vw);padding:24px;border-radius:16px;border:1px solid var(--rule);font-size:14px}
+#rename-dialog::backdrop{background:#0009}
+#rename-dialog form{display:grid;gap:12px;overflow-wrap:anywhere}
+#rename-dialog input{min-width:0;width:100%;padding:9px;color:inherit;background:var(--background-primary);border:1px solid var(--accent);border-radius:6px}
+#file-preview{margin:0;white-space:pre-wrap;font:13px/1.65 monospace;color:var(--action)}
+.next-step{border-top:1px solid var(--rule);padding:14px 0;margin-top:18px}
+.next-step strong{color:var(--accent);font-weight:400;display:block}
+@media(max-width:760px){
+  #inventory,#inventory tbody{display:block}
+  #inventory thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+  #inventory tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--rule);padding-block:9px}
+  #inventory tbody :is(td,th){width:auto;border:none;padding:5px}
+  #inventory tbody :is(th,.moved,td:last-child){grid-column:1/-1}
+  #inventory .tick::before{content:attr(data-label);display:block;font:12px var(--body-font);letter-spacing:0;text-transform:capitalize;color:var(--text-muted)}
+  #inventory .moved::before{content:"Moved to R2 · "}
+  .inventory-tools button{padding:6px 9px}
+}

@@ -8,6 +8,7 @@
   <title>Automations · Parishka</title>
   <link rel="stylesheet" href="./assets/style.css">
   <link rel="stylesheet" href="./assets/map.css">
+  <link rel="stylesheet" href="./assets/inventory.css">
   <script type="module" src="./assets/app.js"></script>
   <script type="module" src="./assets/map.js"></script>
 </head>
@@ -30,7 +31,7 @@
         <a href="#overview">Overview</a>
         <a href="#inbox">Inbox transfer</a>
         <a href="#thoughts">Archive thoughts</a>
-        <a href="#recordings">Save recordings</a>
+        <a href="#recordings">Fireflies inventory</a>
         <a href="#transcripts">Archive transcripts</a>
         <a href="#whatsapp">WhatsApp archive</a>
         <a href="#chatgpt">ChatGPT archive</a>
@@ -41,7 +42,8 @@
   <main class="desk">
     <h1 id="map-title">All automations</h1>
     <p id="description">Choose an automation in the sidebar or a dot for one connection.</p>
-    <div class="diagram">
+    <button id="toggle-map" type="button" aria-controls="diagram" aria-expanded="false" hidden>Show flowchart</button>
+    <div class="diagram" id="diagram">
       <svg id="map" viewBox="0 0 930 492" role="group" aria-label="Automation connections">
         <defs>
           <marker id="arrow" orient="auto" refX="5" refY="3" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse">
@@ -55,24 +57,55 @@
     <p id="selection" class="eyebrow" aria-live="polite">Overview</p>
     <div id="info" class="bar">
       <p id="explanation"></p>
-      <a href="#recordings" class="cta" id="shortcut">Save recordings</a>
+      <a href="#recordings" class="cta" id="shortcut">Fireflies inventory</a>
     </div>
     <section id="archive-panel" hidden aria-label="Fireflies commands">
+      <div class="bar inventory-tools">
+        <div class="buttons" role="group" aria-label="Filter meetings">
+          <button id="all-rows" aria-pressed="true" type="button">Inventory</button>
+          <button id="only-issues" aria-pressed="false" type="button">Anomalies</button>
+        </div>
+        <button type="button" id="refresh">Refresh</button>
+      </div>
+      <p id="coverage" aria-live="polite"></p>
+      <p class="key"><b>0</b> Missing &nbsp; <b>✓</b> In Fireflies &nbsp; <b>✓✓</b> Matched in R2 &nbsp; <b>—</b> Unknown &nbsp; <b>≈</b> Estimated upload time</p>
+      <p id="inventory-message" role="status"></p>
+      <div id="scroll-table" tabindex="0" role="region" aria-label="Meeting inventory, newest first" hidden>
+        <table id="inventory">
+          <thead><tr><th>Meeting · SAST</th><th>Recording</th><th>Transcript</th><th>Summary</th><th>Moved to R2</th><th>Needs attention</th></tr></thead>
+          <tbody id="meetings"></tbody>
+        </table>
+      </div>
+      <p class="key">Ticks reflect the last comparison. Check playback warnings separately. Manage originals in Fireflies.</p>
+      <dialog id="rename-dialog" aria-labelledby="rename-title">
+        <form id="rename-form">
+          <h2 id="rename-title">Rename both R2 files</h2>
+          <p id="old-name"></p>
+          <label for="new-name">New name without the meeting ID or extension</label>
+          <input id="new-name" required maxlength="140" autocomplete="off">
+          <pre id="file-preview"></pre>
+          <p>Both copies must match before the old names are removed. Fireflies stays unchanged.</p>
+          <div class="buttons">
+            <button id="cancel-rename" type="button">Cancel</button>
+            <button id="confirm-rename" class="primary" type="submit">Confirm rename</button>
+          </div>
+        </form>
+      </dialog>
       <div class="bar">
         <div>
           <p id="run-state" aria-live="polite">No status loaded</p>
           <p id="archive-note" class="muted"></p>
         </div>
         <div class="buttons">
-          <button type="button" id="refresh">Refresh status</button>
           <button type="button" id="archive" class="primary" hidden>Copy missing and verify</button>
           <a class="cta" id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/paikalilly/parishka-automations/actions/workflows/fireflies.yml">Open GitHub Actions ↗</a>
         </div>
       </div>
       <div class="details">
-        <span>Report destination · S3Drive / audio / Fireflies anomalies.md</span>
+        <span>Private inventory · S3Drive / audio / fireflies_inventory.csv</span>
         <a id="run-link" target="_blank" rel="noopener noreferrer" hidden>View run ↗</a>
       </div>
+      <p class="next-step"><strong>R2 → Obsidian · Planned</strong> Pull recordings, transcripts and summaries from inside the destination folder. Only Obsidian will offer R2 deletion.</p>
     </section>
     <div id="inbox-panel" hidden>
     <p id="local-demo" class="demo-note" hidden>Local demonstration · no live services connected.</p>
