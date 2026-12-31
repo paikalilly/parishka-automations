@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="Personal automation control centre">
-  <title>Automations · Parishka</title>
-  <link rel="stylesheet" href="./assets/style.css">
-  <link rel="stylesheet" href="./assets/map.css">
-  <link rel="stylesheet" href="./assets/inventory.css">
-  <script type="module" src="./assets/app.js"></script>
-  <script type="module" src="./assets/map.js"></script>
+  <title>Parishka’s automations</title>
+  <link rel="stylesheet" href="./assets/style.css?v=3">
+  <link rel="stylesheet" href="./assets/map.css?v=3">
+  <link rel="stylesheet" href="./assets/inventory.css?v=3">
+  <script type="module" src="./assets/app.js?v=3"></script>
+  <script type="module" src="./assets/map.js?v=3"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <a class="signature" href="#overview">Parishka</a>
+      <a class="signature" href="#overview">Parishka’s automations</a>
       <div class="site-tools">
         <button id="theme" class="text-button" type="button">Light mode</button>
         <form id="lock" method="post" action="/session/lock" hidden>
@@ -32,7 +32,6 @@
         <a href="#inbox">Inbox transfer</a>
         <a href="#thoughts">Archive thoughts</a>
         <a href="#recordings">Fireflies inventory</a>
-        <a href="#transcripts">Archive transcripts</a>
         <a href="#whatsapp">WhatsApp archive</a>
         <a href="#chatgpt">ChatGPT archive</a>
         <a href="#reading">Reading notes</a>
@@ -57,7 +56,7 @@
     <p id="selection" class="eyebrow" aria-live="polite">Overview</p>
     <div id="info" class="bar">
       <p id="explanation"></p>
-      <a href="#recordings" class="cta" id="shortcut">Fireflies inventory</a>
+      <a href="#overview" class="cta" id="shortcut" hidden>All automations</a>
     </div>
     <section id="archive-panel" hidden aria-label="Fireflies commands">
       <div class="bar inventory-tools">
@@ -67,7 +66,16 @@
         </div>
         <button type="button" id="refresh">Refresh</button>
       </div>
-      <p id="coverage" aria-live="polite"></p>
+      <div class="status-lines" aria-live="polite">
+        <p><strong>GitHub Actions</strong> <span id="run-state">Waiting for status</span> <a id="run-link" target="_blank" rel="noopener noreferrer" hidden>View run ↗</a></p>
+        <p><strong>Cloudflare R2</strong> <span id="storage-state">Waiting for inventory</span></p>
+        <p><strong>Fireflies</strong> <span id="coverage">Last scan pending</span></p>
+      </div>
+      <div class="bar run-bar">
+        <p id="archive-note" class="muted"></p>
+        <button type="button" id="archive" class="primary" hidden>Copy missing and verify</button>
+        <a id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/paikalilly/parishka-automations/actions/workflows/fireflies.yml">GitHub Actions ↗</a>
+      </div>
       <p class="key"><b>0</b> Missing &nbsp; <b>✓</b> In Fireflies &nbsp; <b>✓✓</b> Matched in R2 &nbsp; <b>—</b> Unknown &nbsp; <b>≈</b> Estimated upload time</p>
       <p id="inventory-message" role="status"></p>
       <div id="scroll-table" tabindex="0" role="region" aria-label="Meeting inventory, newest first" hidden>
@@ -91,20 +99,6 @@
           </div>
         </form>
       </dialog>
-      <div class="bar">
-        <div>
-          <p id="run-state" aria-live="polite">No status loaded</p>
-          <p id="archive-note" class="muted"></p>
-        </div>
-        <div class="buttons">
-          <button type="button" id="archive" class="primary" hidden>Copy missing and verify</button>
-          <a class="cta" id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/paikalilly/parishka-automations/actions/workflows/fireflies.yml">Open GitHub Actions ↗</a>
-        </div>
-      </div>
-      <div class="details">
-        <span>Private inventory · S3Drive / audio / fireflies_inventory.csv</span>
-        <a id="run-link" target="_blank" rel="noopener noreferrer" hidden>View run ↗</a>
-      </div>
       <p class="next-step"><strong>R2 → Obsidian · Planned</strong> Pull recordings, transcripts and summaries from inside the destination folder. Only Obsidian will offer R2 deletion.</p>
     </section>
     <div id="inbox-panel" hidden>

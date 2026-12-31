@@ -1,5 +1,6 @@
 const get=id=>document.getElementById(id);
 const table=get('scroll-table'), message=get('inventory-message');
+const storage=get('storage-state'),coverage=get('coverage');
 const dialog=get('rename-dialog'), input=get('new-name');
 const format=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',
   hour:'2-digit',minute:'2-digit',timeZone:'Africa/Johannesburg'});
@@ -68,23 +69,30 @@ for(const [id,show] of [['all-rows',false],['only-issues',true]]){
 export async function refreshInventory(notice=''){
   if(loading||saving||dialog.open)return;
   loading=true;
-  message.textContent='Reading the private inventory…';
+  storage.textContent='Checking archived files…';
+  if(!rows.length)coverage.textContent='Reading the saved scan time…';
   try{
     const response=await fetch('/api/fireflies/inventory',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
     if(response.status===401){location.reload();return}
     if(!response.ok)throw Error();
     const data=await response.json();
+    const changed=revision!==data.revision;
     rows=data.rows;
     revision=data.revision;
+    const offset=table.scrollTop;
     render();
-    get('coverage').textContent=(data.through?'Last completed window ends '+date(data.through):
-      'Inventory checked '+date(data.scanned))+' SAST · Newest first';
+    if(!changed)table.scrollTop=offset;
+    const pairs=rows.filter(row=>row.moved).length;
+    const time=new Intl.DateTimeFormat('en-GB',{timeStyle:'medium',timeZone:'Africa/Johannesburg'}).format(new Date());
+    storage.textContent=pairs+' of '+rows.length+' file pairs present · Checked '+time+' SAST';
+    coverage.textContent=(data.through?'Last completed scan through '+date(data.through):
+      'Last inventory scan '+date(data.scanned))+' SAST';
     table.hidden=false;
     message.textContent=notice;
   }catch{
-    table.hidden=true;
-    get('coverage').textContent='';
-    message.textContent=notice+' Inventory unavailable. Refresh to check again.';
+    storage.textContent='Could not check R2. Refresh to retry.';
+    if(!rows.length)coverage.textContent='Scan time unavailable';
+    message.textContent=notice+(rows.length?' Showing the previous inventory.':'');
   }finally{loading=false}
 }
 input.oninput=preview;

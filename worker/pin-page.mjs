@@ -6,14 +6,13 @@ export function pinPage(message='', status=200) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Unlock · Parishka Automations</title>
+<title>Unlock · Parishka’s automations</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#232323;color:#ece8e1;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}
 header{display:flex;align-items:center;justify-content:space-between;padding:0 4%;height:84px;border-bottom:1px solid #ffffff25}
-.brand{font:italic 42px Georgia,serif;letter-spacing:-.055em;padding-right:5px;
+.brand{font:400 clamp(24px,3vw,42px)/1.3 "Black Kiyrand",Georgia,serif;letter-spacing:.015em;padding-right:5px;
  background:linear-gradient(90deg,#e54fc0,#a252ed 30%,#7558ff 65%,#43a8f3);background-clip:text;color:transparent}
-small{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#c5c4c4}
 main{display:grid;place-items:center;min-height:calc(100svh - 84px);padding:32px 22px 10vh;
  background:radial-gradient(#ffffff1a .8px,transparent 1px) center/24px 24px}
 form{width:min(100%,340px);text-align:center}
@@ -26,11 +25,11 @@ button:hover{background:#a6e0df}
 :focus-visible{outline:2px solid #bdbce8;outline-offset:4px}
 p{font-size:14px;margin:14px 0 0;color:#f0b0c6}
 p:empty{display:none}
-@media(max-width:480px){.brand{font-size:34px}header{height:68px;padding:0 20px}small{font-size:10px}}
+@media(max-width:480px){header{height:68px;padding:0 20px}}
 </style>
 </head>
 <body>
-<header><span class="brand">Parishka</span><small>Automations</small></header>
+<header><span class="brand">Parishka’s automations</span></header>
 <main>
 <form method="post" action="/session/unlock">
 <svg width="158" height="46" viewBox="0 0 158 46" aria-hidden="true">

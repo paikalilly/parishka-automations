@@ -1,28 +1,28 @@
-import { refreshArchive } from './recordings.js';
+import { refreshArchive, stopWatching } from './recordings.js?v=3';
 
 const el = id => document.getElementById(id);
 const nodes = {
   Todoist:[104,62], Notion:[464,62], Fireflies:[104,216], 'Cloudflare R2':[464,162],
-  GitHub:[464,266], Obsidian:[822,266], WhatsApp:[104,364], Zotero:[464,364], ChatGPT:[104,444]
+  'GitHub Actions':[464,266], Obsidian:[822,266], WhatsApp:[104,364], Zotero:[464,364], ChatGPT:[104,444]
 };
 // One selectable link per transfer. The carrier of the audio archive is GitHub Actions.
 const links = [
   ['tasks','inbox','Todoist','Notion','Inbox task','M199 62H362',281,62],
   ['markdown','thoughts','Notion','Obsidian','Markdown','M559 62H775Q822 62 822 109V229',684,62],
-  ['audio','recordings','Fireflies','Cloudflare R2','Audio + JSON','M199 205C258 205 288 162 362 162',280,182],
-  ['transcript','transcripts','Fireflies','GitHub','Transcript','M199 228C260 228 298 266 362 266',280,247],
-  ['note','transcripts','GitHub','Obsidian','Note','M559 266H720',640,266],
+  ['audio','recordings','Fireflies','Cloudflare R2','MP3 + JSON','M199 205C258 205 288 162 362 162',280,182],
+  ['export','recordings','Fireflies','GitHub Actions','Export job','M199 228C260 228 298 266 362 266',280,247],
+  ['pull','pull','Cloudflare R2','Obsidian','Pull · planned','M559 162H708Q778 162 778 229',640,162],
   ['chat','whatsapp','WhatsApp','Obsidian','Chat export','M199 364H236C271 364 239 316 284 316H716Q746 316 746 303',311,316],
   ['reference','reading','Zotero','Obsidian','Reference','M559 364H729Q784 364 784 303',646,364],
   ['conversation','chatgpt','ChatGPT','Obsidian','Conversation','M199 444H770Q822 444 822 392V303',444,444]
 ].map(([id,route,from,to,label,d,x,y])=>({id,route,from,to,label,d,x,y}));
 
 const descriptions = {
-  overview:'Choose an automation in the sidebar or a dot for one connection.',
+  overview:'Select an automation to see its connections and controls.',
   inbox:'Move Todoist Inbox tasks into Notion.',
   thoughts:'Save Notion thoughts as Markdown in Obsidian.',
-  recordings:'Fireflies → Cloudflare R2 → Obsidian (planned) · Manual archive via GitHub Actions',
-  transcripts:'Follow a Fireflies transcript through GitHub to Obsidian.',
+  recordings:'GitHub Actions reads Fireflies and saves the recording, transcript and summary in Cloudflare R2.',
+  pull:'Pull the recording, transcript and summary from R2 into the open Obsidian folder.',
   whatsapp:'Save exported WhatsApp chats in Obsidian.',
   chatgpt:'Save ChatGPT conversations in Obsidian.',
   reading:'Bring Zotero references into Obsidian.',
@@ -44,10 +44,10 @@ const select = key => {
 for(const edge of links){
   const {id,from,to,label,d,x,y}=edge;
   const title = from+' to '+to+' · '+label;
-  const g = svg('g',{class:'connection',role:'button',tabindex:0,'aria-label':title,'aria-controls':'commands'});
+  const g = svg('g',{class:id==='pull'?'connection planned':'connection',role:'button',tabindex:0,'aria-label':title,'aria-controls':'commands'});
   const path = svg('path',{d,class:'wire','marker-end':'url(#arrow)'});
   g.append(svg('title',{},title),path,svg('path',{d,class:'hit'}),
-    svg('text',{x,y:y+(id==='transcript'?30:-19)},label),
+    svg('text',{x,y:y-19},label),
     svg('circle',{cx:x,cy:y,r:21,class:'hit'}),svg('circle',{cx:x,cy:y,r:12,class:'ring'}),
     svg('circle',{cx:x,cy:y,r:5.5,class:'dot'}));
   const choose=()=>select('step-'+id);
@@ -76,19 +76,21 @@ for(const [label,[x,y]] of Object.entries(nodes)){
   groups.set(label,group);
 }
 function render(){
-  const key=location.hash.slice(1);
+  const hash=location.hash.slice(1);
+  const key=({'transcripts':'recordings','step-transcript':'step-export','step-note':'step-pull'})[hash]||hash;
   const step=links.find(edge=>'step-'+edge.id===key);
   const route=step?.route || (Object.hasOwn(descriptions,key)?key:'overview');
   const chain=links.filter(edge=>edge.route===route);
-  const chosen=step?[step]:chain;
+  const fireflies=route==='recordings';
+  const chosen=step&&!fireflies?[step]:chain;
   const overview=route==='overview';
-  const title=overview?'All automations':name(route);
-  el('map-title').textContent=step?step.from+' → '+step.to:title;
-  el('description').textContent=step&&chain.length>1?
+  const title=overview?'All automations':route==='pull'?'Obsidian pull · Planned':name(route);
+  el('map-title').textContent=step&&!fireflies?step.from+' → '+step.to:title;
+  el('description').textContent=step&&chain.length>1&&!fireflies?
     title+' · Step '+(chain.indexOf(step)+1)+' of '+chain.length+' · '+step.label:descriptions[route];
-  document.title=title+' · Parishka';
+  document.title=title+' · Parishka’s automations';
   for(const a of menu){
-    if(a.hash==='#'+route) a.setAttribute('aria-current',step?'location':'page');
+    if(a.hash==='#'+route || (route==='pull'&&a.hash==='#recordings')) a.setAttribute('aria-current',step?'location':'page');
     else a.removeAttribute('aria-current');
     a.onclick=event=>{event.preventDefault();select(a.hash.slice(1))};
   }
@@ -101,15 +103,17 @@ function render(){
     }
   }
   for(const [app,g] of groups)g.classList.toggle('active',chosen.some(e=>e.from===app||e.to===app));
-  el('selection').textContent=step?title+' · '+step.label:overview?'Overview':title+' · Full automation';
+  el('selection').textContent=overview?'Using the map':fireflies?'Fireflies · Archive status':step?title+' · '+step.label:title;
   el('inbox-panel').hidden=route!=='inbox';
   el('archive-panel').hidden=route!=='recordings';
   el('sync-panel').hidden=route!=='thought-sync';
   el('info').hidden=['inbox','recordings','thought-sync'].includes(route);
-  el('explanation').textContent=overview?'View the latest Fireflies archive run.':
+  el('explanation').textContent=overview?'Choose a dot to open its controls here. A dashed line marks a planned connection.':
+    route==='pull'?'Planned. Pulling files and removing R2 copies will be controlled from inside Obsidian.':
     step?'This connection is not set up on this dashboard.':'This automation is not set up on this dashboard.';
-  el('shortcut').href=overview?'#recordings':step?'#'+route:'#overview';
-  el('shortcut').textContent=overview?'Fireflies inventory':step?'Show full automation':'All automations';
+  el('shortcut').hidden=overview;
+  el('shortcut').href=step&&route!=='pull'?'#'+route:'#overview';
+  el('shortcut').textContent=step&&route!=='pull'?'Show full automation':'All automations';
   const toggle=el('toggle-map');
   toggle.hidden=route!=='recordings';
   const expand=show=>{
@@ -119,7 +123,8 @@ function render(){
   };
   expand(route!=='recordings'||Boolean(step));
   toggle.onclick=()=>expand(el('diagram').hidden);
-  if(route==='recordings')refreshArchive();
+  if(fireflies)refreshArchive();
+  else stopWatching();
   if(window.matchMedia('(max-width: 900px)').matches){
     const rail=document.querySelector('.rail'), item=rail.querySelector('[aria-current]');
     rail.scrollLeft+=item.getBoundingClientRect().left-(rail.clientWidth-item.offsetWidth)/2;

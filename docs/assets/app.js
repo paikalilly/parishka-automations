@@ -1,4 +1,4 @@
-import { createController } from './controller.js';
+import { createController } from './controller.js?v=3';
 const $ = id => document.getElementById(id);
 const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
 $('local-demo').hidden = !local;

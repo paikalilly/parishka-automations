@@ -4,10 +4,10 @@
 .site-tools{display:flex;align-items:center;gap:10px}
 @media(max-width:440px){
   .site-tools{gap:6px}.site-tools button.text-button{padding-inline:8px;font-size:13px}
-  .header-inner .signature{font-size:29px}
+  .header-inner .signature{font-size:clamp(17px,5.3vw,23px)}
 }
 .header-inner{height:clamp(74px,10.9vh,92px);padding:0 3%}
-.signature{font:italic 43px/1.3 Georgia,serif;letter-spacing:-.055em;text-decoration:none;
+.signature{font:400 clamp(27px,3vw,42px)/1.3 var(--display-font);letter-spacing:.015em;text-decoration:none;
   padding-right:5px;background:var(--title-gradient);background-clip:text;color:transparent}
 button,.cta,button.text-button{border-radius:10px;font-size:16px;letter-spacing:0;text-transform:none;
   font-weight:400;padding:9px 17px;min-height:44px;line-height:1.5}
@@ -56,7 +56,14 @@ circle.hit{stroke:none;pointer-events:all}
 .bar,.buttons,.details{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .bar,.details{justify-content:space-between}
 .bar>div:first-child{flex:1 1 260px}
-#info{margin-top:-13px}
+#info{margin-top:4px}
+.planned .wire{stroke-dasharray:5 5}
+.status-lines,.run-bar{font-size:14px;line-height:1.6}
+.status-lines p{margin:4px 0}
+.status-lines strong{display:inline-block;min-width:9.5em;font-weight:400;color:var(--accent)}
+.status-lines a{margin-left:8px}
+.run-bar{margin:10px 0 13px;padding-block:9px;border-block:1px solid var(--faint-rule)}
+.run-bar #archive-note{margin:0;flex:1 1 290px}
 #explanation,#run-state{color:var(--action);line-height:1.5}
 #archive-note{line-height:1.55;margin-top:6px}
 .cta{display:inline-flex;align-items:center;background:var(--action);color:var(--action-ink);text-decoration:none}
@@ -69,7 +76,8 @@ circle.hit{stroke:none;pointer-events:all}
   #info{margin-top:6px}.bar{gap:14px}.rail a{padding-inline:10px}
 }
 @media(max-width:900px){
-  .header-inner{height:68px;padding-inline:20px}.signature{font-size:34px}
+  .header-inner{min-height:68px;height:auto;padding:8px 16px;gap:10px}.signature{font-size:clamp(22px,4.5vw,32px)}
+  .site-tools{flex-shrink:0}
   .workspace{display:block}.rail{padding:8px 15px;border:0;border-bottom:1px solid var(--rule)}
   .rail p{display:none}.rail,#routes{display:flex;align-items:center;gap:4px}
   .rail{overflow-x:auto;scrollbar-width:thin}#routes,.rail a{flex-shrink:0}
