@@ -8,6 +8,9 @@ import {archive,archiveRoot} from './archive.mjs'
 const env=process.env
 if(env.GITHUB_ACTIONS!=='true'||!env.RUNNER_TEMP||!env.OBSIDIAN_AUTH_TOKEN||!env.DISCORD_BOT_TOKEN)throw Error('Missing Actions credentials')
 const vault='3f74c3b4485ba6dcdad77b547602dbd5'
+// The superseded root can still contain remote-only state from the first importer.
+// Ignore the entire subtree on every client, including during uploads.
+const retiredRoot='Discord Archive'
 const cli=fileURLToPath(new URL('node_modules/obsidian-headless/cli.js',import.meta.url))
 async function client(phase){
  console.log(phase+' — connecting to parishka')
@@ -20,6 +23,15 @@ async function client(phase){
    result=execFileSync(process.execPath,[cli,...args,'--path',dir],{...options,encoding:'utf8',timeout:60000})
   }catch(e){throw Error('Headless '+args[0]+' failed'+(/password/i.test(String(e.stdout)+String(e.stderr))?' — check OBSIDIAN_VAULT_PASSWORD':''))}
   return result
+ }
+ const configure=mode=>{
+  ob('sync-config','--mode',mode,'--excluded-folders',retiredRoot,
+   '--configs','','--file-types','image,audio,video,pdf,unsupported')
+  const config=JSON.parse(ob('sync-config','--json'))
+  if(config.vaultId!==vault||config.syncMode!==mode||
+     config.excludedFolders?.length!==1||config.excludedFolders[0]!==retiredRoot){
+   throw Error('Headless Sync did not retain the required folder exclusion. Stopped before sync.')
+  }
  }
  const sync=label=>new Promise((resolve,reject)=>{
   console.log(label+' — starting Headless Sync')
@@ -56,7 +68,7 @@ async function client(phase){
  await fs.mkdir(dir)
  const setup=JSON.parse(ob('sync-setup','--vault',vault,'--json','--device-name','Discord import',...(env.OBSIDIAN_VAULT_PASSWORD?['--password',env.OBSIDIAN_VAULT_PASSWORD]:[])))
  if(setup.vaultId!==vault)throw Error('Vault mismatch')
- ob('sync-config','--mode','pull-only','--configs','','--file-types','image,audio,video,pdf,unsupported')
+ configure('pull-only')
  for(let attempt=1;attempt<=3;attempt++){
   try{await sync(phase);break}
   catch(e){
@@ -64,13 +76,13 @@ async function client(phase){
    console.log(phase+' — reconnecting read-only client')
   }
  }
- return {ob,sync,folder:path.join(dir,archiveRoot)}
+ return {configure,sync,folder:path.join(dir,archiveRoot)}
 }
 const first=await client('Vault download')
 await fs.mkdir(first.folder,{recursive:true})
 process.chdir(first.folder)
 const {changed,expected,removed}=await archive(env.SCOPE)
-first.ob('sync-config','--mode','bidirectional')
+first.configure('bidirectional')
 await first.sync('Archive upload')
 const verify=await client('Independent download')
 for(const [file,digest] of Object.entries(expected)){
