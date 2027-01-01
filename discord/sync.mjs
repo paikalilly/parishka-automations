@@ -6,6 +6,8 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {archive,archiveRoot} from './archive.mjs'
 const env=process.env
+const textOnly=env.SCOPE==='fireflies'
+if(textOnly&&!env.FIREFLIES_API_KEY)throw Error('Missing Fireflies credential')
 if(env.GITHUB_ACTIONS!=='true'||!env.RUNNER_TEMP||!env.OBSIDIAN_AUTH_TOKEN||!env.DISCORD_BOT_TOKEN)throw Error('Missing Actions credentials')
 const vault='3f74c3b4485ba6dcdad77b547602dbd5'
 // The superseded root can still contain remote-only state from the first importer.
@@ -26,7 +28,7 @@ async function client(phase){
  }
  const configure=mode=>{
   ob('sync-config','--mode',mode,'--excluded-folders',retiredRoot,
-   '--configs','','--file-types','image,audio,video,pdf,unsupported')
+   '--configs','','--file-types',textOnly?'':'image,audio,video,pdf,unsupported')
   const config=JSON.parse(ob('sync-config','--json'))
   if(config.vaultId!==vault||config.syncMode!==mode||
      config.excludedFolders?.length!==1||config.excludedFolders[0]!==retiredRoot){
@@ -76,19 +78,30 @@ async function client(phase){
    console.log(phase+' — reconnecting read-only client')
   }
  }
- return {configure,sync,folder:path.join(dir,archiveRoot)}
+ return {configure,sync,folder:textOnly?dir:path.join(dir,archiveRoot)}
 }
 const first=await client('Vault download')
 await fs.mkdir(first.folder,{recursive:true})
 process.chdir(first.folder)
-const {changed,expected,removed}=await archive(env.SCOPE)
-first.configure('bidirectional')
-await first.sync('Archive upload')
-const verify=await client('Independent download')
+async function deliverText(){
+ const {importMeetings}=await import('./fireflies.mjs')
+ try{return await importMeetings(first.folder)}
+ catch(e){
+  // The Actions log is public. Filesystem exceptions can contain meeting titles.
+  const status=String(e.message).match(/^Fireflies HTTP \d{3}$/)
+  throw Error(status?.[0]||'Could not prepare Fireflies notes. No vault upload attempted.')
+ }
+}
+const {changed,expected,removed,pending=false}=textOnly?await deliverText():await archive(env.SCOPE)
+if(!textOnly||changed){
+ first.configure('bidirectional')
+ await first.sync('Archive upload')
+}
+const verify=textOnly&&!changed?first:await client('Independent download')
 for(const [file,digest] of Object.entries(expected)){
  const bytes=await fs.readFile(path.join(verify.folder,file)).catch(()=>null)
  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Remote archive verification failed')
 }
 for(const file of removed)if(await fs.stat(path.join(verify.folder,file)).catch(()=>null))throw Error('Old path still exists')
 console.log('Verified delivery to parishka.')
-if(env.GITHUB_OUTPUT)await fs.appendFile(env.GITHUB_OUTPUT,'changed='+changed+'\n')
+if(env.GITHUB_OUTPUT)await fs.appendFile(env.GITHUB_OUTPUT,'changed='+changed+'\npending='+pending+'\n')

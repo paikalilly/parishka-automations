@@ -1,0 +1,76 @@
+name: Fireflies notes to Obsidian
+on:
+  # Publishing this specific release tag only registers the Discord command.
+  push:
+    tags: ['publish-fireflies-discord-v1']
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Action
+        type: choice
+        required: true
+        options: [register, fireflies]
+        default: register
+      server:
+        description: Discord server
+        required: true
+        default: '765724549676269598'
+
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: discord
+
+jobs:
+  register:
+    name: Publish Discord command only
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.scope == 'register' && inputs.server == '765724549676269598')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Register /fireflies
+        run: node api.mjs publish-fireflies
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+
+  sync:
+    name: Transfer meeting text
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.scope == 'fireflies' && inputs.server == '765724549676269598'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Share the existing vault writer lock with /obsidian.
+    concurrency:
+      group: discord-obsidian
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Verify Obsidian delivery
+        id: delivery
+        run: node sync.mjs
+        env:
+          SCOPE: fireflies
+          FIREFLIES_API_KEY: ${{ secrets.FIREFLIES_API_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          OBSIDIAN_AUTH_TOKEN: ${{ secrets.OBSIDIAN_AUTH_TOKEN }}
+          OBSIDIAN_VAULT_PASSWORD: ${{ secrets.OBSIDIAN_VAULT_PASSWORD }}
+      - name: Outstanding Fireflies items
+        if: steps.delivery.outputs.pending == 'true'
+        run: echo "Some text is pending or needs attention."
+      - name: Nothing new to sync
+        if: steps.delivery.outputs.changed == 'false' && steps.delivery.outputs.pending != 'true'
+        run: echo "No outstanding meetings."

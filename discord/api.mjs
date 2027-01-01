@@ -18,6 +18,22 @@ export async function identity(){
   throw Error('Server mismatch')
  }
 }
+const commands='applications/'+app+'/guilds/'+guild+'/commands'
+const purpose='Sync Fireflies transcripts and summaries to Obsidian'
+export async function firefliesLaunch(){
+ const command=(await api(commands)).find(c=>c.type===1 && c.name==='fireflies')
+ if(!command || command.description!==purpose || !/^\d{17,20}$/.test(command.id))
+  throw Error('The Fireflies command has not been published for this server')
+ // The command snowflake records the instant Discord created it, even on later runs.
+ return Number(BigInt(command.id)>>22n)+1420070400000
+}
+if(process.argv[2]==='publish-fireflies'){
+ await identity()
+ const existing=(await api(commands)).find(c=>c.type===1 && c.name==='fireflies')
+ if(existing && existing.description!==purpose)throw Error('Another /fireflies command exists. Nothing replaced.')
+ if(!existing)await api(commands,{name:'fireflies',type:1,description:purpose,default_member_permissions:'8'})
+ console.log('Registered /fireflies. First eligible meeting must start after '+new Date(await firefliesLaunch()).toISOString())
+}
 if(process.argv[2]==='register'){
  await identity()
  const command=await api('applications/'+app+'/guilds/'+guild+'/commands',{
