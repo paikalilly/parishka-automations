@@ -9,7 +9,7 @@ on:
         description: Action
         type: choice
         required: true
-        options: [register, fireflies]
+        options: [register, fireflies, soundbites, anomalies, review]
         default: register
       server:
         description: Discord server
@@ -42,8 +42,11 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
 
   sync:
-    name: Transfer meeting text
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.scope == 'fireflies' && inputs.server == '765724549676269598'
+    name: Fireflies · ${{ inputs.scope }}
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && contains(fromJSON('["fireflies","soundbites","anomalies","review"]'), inputs.scope) && inputs.server == '765724549676269598'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Share the existing vault writer lock with /obsidian.
@@ -59,18 +62,25 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - run: npm ci --no-audit --no-fund
+      - name: Prepare audio tools
+        if: inputs.scope == 'soundbites'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - name: Verify Obsidian delivery
         id: delivery
         run: node sync.mjs
         env:
-          SCOPE: fireflies
+          SCOPE: ${{ inputs.scope }}
           FIREFLIES_API_KEY: ${{ secrets.FIREFLIES_API_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           OBSIDIAN_AUTH_TOKEN: ${{ secrets.OBSIDIAN_AUTH_TOKEN }}
           OBSIDIAN_VAULT_PASSWORD: ${{ secrets.OBSIDIAN_VAULT_PASSWORD }}
       - name: Outstanding Fireflies items
-        if: steps.delivery.outputs.pending == 'true'
+        if: inputs.scope == 'fireflies' && steps.delivery.outputs.pending == 'true'
         run: echo "Some text is pending or needs attention."
       - name: Nothing new to sync
-        if: steps.delivery.outputs.changed == 'false' && steps.delivery.outputs.pending != 'true'
+        if: inputs.scope == 'fireflies' && steps.delivery.outputs.changed == 'false' && steps.delivery.outputs.pending != 'true'
         run: echo "No outstanding meetings."

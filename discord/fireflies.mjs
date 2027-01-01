@@ -86,13 +86,14 @@ async function graphql(query,variables){
  }
  throw Error('Fireflies temporarily unavailable')
 }
-async function outstanding(after,known){
+async function meetings(after,inspect){
  // Reconcile only lightweight IDs after launch. Late transcripts and incomplete notes stay eligible.
  const end=Date.now(), todo=new Map(),seen=new Set()
  if(!Number.isSafeInteger(after)||after<=0||after>end)throw Error('Invalid command start time')
- for(let skip=0;;skip+=50){
+ const limit=inspect?10:50
+ for(let skip=0;;skip+=limit){
   const {transcripts}=await graphql(
-   'query Meetings($from:DateTime!,$until:DateTime!,$skip:Int!){transcripts(fromDate:$from,toDate:$until,limit:50,skip:$skip){id date}}',
+   'query Meetings($from:DateTime!,$until:DateTime!,$skip:Int!){transcripts(fromDate:$from,toDate:$until,limit:'+limit+',skip:$skip){'+(inspect?meetingFields:'id date title')+'}}',
    {from:new Date(after).toISOString(),until:new Date(end).toISOString(),skip})
   if(!Array.isArray(transcripts))throw Error('Incomplete Fireflies listing')
   for(const t of transcripts){
@@ -100,17 +101,17 @@ async function outstanding(after,known){
    if(!valid(t.id)||!Number.isSafeInteger(ms)||ms<=0||seen.has(t.id))throw Error('Invalid or changing Fireflies listing')
    seen.add(t.id)
    if(ms<=after||ms>=end)continue
-   const entry=known.get(t.id)
-   if(!entry||entry.pending||entry.duplicate)todo.set(t.id,ms)
+   todo.set(t.id,{ms,title:t.title||'Untitled meeting',issue:inspect?.(t,ms)})
   }
-  if(transcripts.length<50)break
+  if(transcripts.length<limit)break
  }
  return todo
 }
 
-const details='query Meeting($id:String!){transcript(id:$id){id date title speakers{id name} '+
+const meetingFields='id date title speakers{id name} '+
  'sentences{speaker_id speaker_name text raw_text start_time} '+
- 'summary{overview action_items keywords extended_sections{title content} notes short_summary short_overview gist outline shorthand_bullet bullet_gist}}}'
+ 'summary{overview action_items keywords extended_sections{title content} notes short_summary short_overview gist outline shorthand_bullet bullet_gist}'
+const details='query Meeting($id:String!){transcript(id:$id){'+meetingFields+'}}'
 
 async function indexVault(root){
  const known=new Map()
@@ -122,7 +123,7 @@ async function indexVault(root){
    if(!entry.isFile()||!entry.name.toLowerCase().endsWith('.md'))continue
    const text=await fs.readFile(file,'utf8')
    const id=text.match(source)?.[1]
-   if(id)known.set(id,{file,pending:text.includes(missing),duplicate:known.has(id)})
+   if(id)known.set(id,{file,pending:text.includes(missing),duplicate:known.has(id),text})
   }
  }
  await walk(root)
@@ -132,7 +133,11 @@ export async function importMeetings(root){
  if(!process.env.FIREFLIES_API_KEY)throw Error('Missing Fireflies credential')
  const start=await firefliesLaunch()
  const known=await indexVault(root)
- const todo=await outstanding(start,known)
+ const todo=new Map()
+ for(const [id,{ms}] of await meetings(start)){
+  const entry=known.get(id)
+  if(!entry||entry.pending||entry.duplicate)todo.set(id,ms)
+ }
  const expected=[],removed=[]
  const target=path.join(root,folder)
  let pending=false
@@ -172,3 +177,5 @@ export async function importMeetings(root){
  }
  return {changed:expected.length>0,expected,removed,pending}
 }
+
+export {details,digest,folder,graphql,indexVault,meetings,missing,render,stamp,valid}

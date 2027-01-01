@@ -7,12 +7,15 @@ import {fileURLToPath} from 'node:url'
 import {archive,archiveRoot} from './archive.mjs'
 const env=process.env
 const textOnly=env.SCOPE==='fireflies'
-if(textOnly&&!env.FIREFLIES_API_KEY)throw Error('Missing Fireflies credential')
+const tool=['anomalies','review','soundbites'].includes(env.SCOPE)
+const fireflies=textOnly||tool
+if(fireflies&&!env.FIREFLIES_API_KEY)throw Error('Missing Fireflies credential')
 if(env.GITHUB_ACTIONS!=='true'||!env.RUNNER_TEMP||!env.OBSIDIAN_AUTH_TOKEN||!env.DISCORD_BOT_TOKEN)throw Error('Missing Actions credentials')
 const vault='3f74c3b4485ba6dcdad77b547602dbd5'
 // The superseded root can still contain remote-only state from the first importer.
 // Ignore the entire subtree on every client, including during uploads.
 const retiredRoot='Discord Archive'
+const excluded=fireflies?[retiredRoot,'vault/assets/audio/fireflies/backlog']:[retiredRoot]
 const cli=fileURLToPath(new URL('node_modules/obsidian-headless/cli.js',import.meta.url))
 async function client(phase){
  console.log(phase+' — connecting to parishka')
@@ -27,11 +30,11 @@ async function client(phase){
   return result
  }
  const configure=mode=>{
-  ob('sync-config','--mode',mode,'--excluded-folders',retiredRoot,
-   '--configs','','--file-types',textOnly?'':'image,audio,video,pdf,unsupported')
+  ob('sync-config','--mode',mode,'--excluded-folders',excluded.join(','),
+   '--configs','','--file-types',textOnly?'':tool?'audio':'image,audio,video,pdf,unsupported')
   const config=JSON.parse(ob('sync-config','--json'))
   if(config.vaultId!==vault||config.syncMode!==mode||
-     config.excludedFolders?.length!==1||config.excludedFolders[0]!==retiredRoot){
+     config.excludedFolders?.length!==excluded.length||!excluded.every(s=>config.excludedFolders.includes(s))){
    throw Error('Headless Sync did not retain the required folder exclusion. Stopped before sync.')
   }
  }
@@ -78,30 +81,37 @@ async function client(phase){
    console.log(phase+' — reconnecting read-only client')
   }
  }
- return {configure,sync,folder:textOnly?dir:path.join(dir,archiveRoot)}
+ return {configure,sync,folder:fireflies?dir:path.join(dir,archiveRoot)}
 }
 const first=await client('Vault download')
 await fs.mkdir(first.folder,{recursive:true})
 process.chdir(first.folder)
-async function deliverText(){
- const {importMeetings}=await import('./fireflies.mjs')
- try{return await importMeetings(first.folder)}
+async function deliverMeetings(){
+ try{
+  if(tool)return await (await import('./review.mjs')).runMeetingTool(first.folder,env.SCOPE)
+  return await (await import('./fireflies.mjs')).importMeetings(first.folder)
+ }
  catch(e){
   // The Actions log is public. Filesystem exceptions can contain meeting titles.
   const status=String(e.message).match(/^Fireflies HTTP \d{3}$/)
-  throw Error(status?.[0]||'Could not prepare Fireflies notes. No vault upload attempted.')
+  throw Error(status?.[0]||'Could not read Fireflies or prepare the archive. No vault upload attempted.')
  }
 }
-const {changed,expected,removed,pending=false}=textOnly?await deliverText():await archive(env.SCOPE)
-if(!textOnly||changed){
+const {changed,expected,removed,pending=false,report}=fireflies?await deliverMeetings():await archive(env.SCOPE)
+if(!fireflies||changed){
+ if(tool&&env.SCOPE!=='soundbites')throw Error('Review is read-only')
  first.configure('bidirectional')
  await first.sync('Archive upload')
 }
-const verify=textOnly&&!changed?first:await client('Independent download')
+const verify=fireflies&&!changed?first:await client('Independent download')
 for(const [file,digest] of Object.entries(expected)){
  const bytes=await fs.readFile(path.join(verify.folder,file)).catch(()=>null)
  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Remote archive verification failed')
 }
 for(const file of removed)if(await fs.stat(path.join(verify.folder,file)).catch(()=>null))throw Error('Old path still exists')
 console.log('Verified delivery to parishka.')
+if(report){
+ try{await (await import('./report.mjs')).sendReport(report)}
+ catch{throw Error('Could not return the private Discord report. No report data is logged.')}
+}
 if(env.GITHUB_OUTPUT)await fs.appendFile(env.GITHUB_OUTPUT,'changed='+changed+'\npending='+pending+'\n')
