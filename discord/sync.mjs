@@ -104,7 +104,9 @@ if(!fireflies||changed){
  await first.sync('Archive upload')
 }
 const verify=fireflies&&!changed?first:await client('Independent download')
-for(const [file,digest] of Object.entries(expected)){
+// Fireflies already supplies [path, checksum] pairs. The Discord archive supplies a path-keyed object.
+const filesToVerify=Array.isArray(expected)?expected:Object.entries(expected)
+for(const [file,digest] of filesToVerify){
  const bytes=await fs.readFile(path.join(verify.folder,file)).catch(()=>null)
  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Remote archive verification failed')
 }
