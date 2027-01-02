@@ -1,9 +1,10 @@
 import fs from 'node:fs/promises'
 import {posix as path} from 'node:path'
 import {createHash} from 'node:crypto'
-import {api,guild,identity} from './api.mjs'
+import {api,app,guild,identity} from './api.mjs'
+import {syncLog,boundary} from './sync-log.mjs'
 
-export const archiveRoot='archive/discord'
+export const archiveRoot='01 archive/discord'
 const images='vault/assets/images'
 const imageExt=/\.(avif|bmp|gif|heic|heif|ico|jpe?g|jfif|png|apng|svg|tiff?|webp)$/i
 const isImage=a=>a.content_type?.startsWith('image/')||imageExt.test(a.filename)
@@ -91,51 +92,68 @@ async function threads(c){
  }
  return found
 }
-async function messages(n){
- let downloaded=false
- const ids=Object.keys(n.messages).sort((a,b)=>order({id:a},{id:b}))
- const stop=ids.at(-101)
- let before=''
- while(true){
-  const page=await api('channels/'+n.id+'/messages?limit=100'+before)
+// Read only the note header to disambiguate names. Never use note contents
+// or archive state to decide which Discord messages belong in this delivery.
+async function destination(n,taken){
+ const base=location(n.folder,clean(n.name))
+ for(let i=1;i<10000;i++){
+  const file=base+(i===1?'':' ('+i+')')+'.md'
+  if(taken.has(file.toLowerCase()))continue
+  const f=await fs.open(file,'r').catch(e=>{if(e.code!=='ENOENT')throw e})
+  let fresh=true
+  if(f){
+   const bytes=Buffer.alloc(512)
+   let size
+   try{size=(await f.read(bytes,0,bytes.length,0)).bytesRead}finally{await f.close()}
+   fresh=size===0
+   if(!fresh){
+    const header=bytes.subarray(0,size).toString().split(/\r?\n---\r?\n/)[0]
+    const field=n.parent?'thread_id':'channel_id'
+    if(!new RegExp('^'+field+': *["\x27]?'+n.id+'["\x27]? *\\r?$','m').test(header))continue
+   }
+  }
+  taken.add(file.toLowerCase())
+  n.path=file
+  n.fresh=fresh
+  return
+ }
+ throw Error('No unique note path')
+}
+
+async function messages(n,from,until,expected){
+ const lower=boundary(from),upper=boundary(until)
+ let before=upper
+ while(before>lower){
+  const page=await api('channels/'+n.id+'/messages?limit=100&before='+before)
   for(const m of page){
-   if(m.author.id===appId||m.type===6||m.type===21)continue
-   const old=n.messages[m.id], files={...old?.files}
+   if(BigInt(m.id)<lower||BigInt(m.id)>=upper||m.author.id===app||m.type===6||m.type===21)continue
+   const files={}
    for(const a of m.attachments){
     const url=new URL(a.url)
     if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
-    const file=files[a.id]||{path:isImage(a)?attachmentName(a):location(n.folder,attachmentName(a)),image:isImage(a),name:a.filename}
-    let bytes=await read(assetFile(file))
-    if(!bytes||!files[a.id]){
-     console.log('Downloading attachment ('+a.size+' bytes)')
-     const source=await download(url,a)
-     bytes=source.bytes
-     if(!files[a.id]&&source.type==='image/png'&&a.content_type==='image/webp')file.path=file.path.replace(/\.webp$/i,'.png')
-     if(files[a.id]&&hash(bytes)!==files[a.id].digest)throw Error('Original attachment changed')
-     const existing=await read(assetFile(file))
-     if(existing){
-      if(!existing.equals(bytes))throw Error('Different attachment at destination')
-     }else{
-      await fs.mkdir(path.dirname(assetFile(file)),{recursive:true})
-      await fs.writeFile(assetFile(file),bytes,{flag:'wx'})
-      console.log('Attachment saved')
-      downloaded=true
-     }
+    const file={path:isImage(a)?attachmentName(a):location(n.folder,attachmentName(a)),image:isImage(a)}
+    const {bytes,type}=await download(url,a)
+    if(type==='image/png'&&a.content_type==='image/webp')file.path=file.path.replace(/\.webp$/i,'.png')
+    const dest=assetFile(file),existing=await read(dest)
+    if(existing&&!existing.equals(bytes))throw Error('Attachment name collision')
+    if(!existing){
+     await fs.mkdir(path.dirname(dest),{recursive:true})
+     await fs.writeFile(dest,bytes,{flag:'wx'})
     }
-    if(files[a.id]&&hash(bytes)!==files[a.id].digest)throw Error('Attachment mismatch')
-    files[a.id]={...file,digest:hash(bytes)}
+    expected.push([dest,hash(bytes)])
+    files[a.id]=file
    }
    n.messages[m.id]={id:m.id,time:m.timestamp,author:m.member?.nick||m.author.global_name||m.author.username,text:m.content,files,reply:m.type===19?m.message_reference?.message_id:undefined,
     thread:m.thread?.id||(m.type===18?m.message_reference?.channel_id:undefined)}
   }
-  if(page.length<100||stop&&BigInt(page.at(-1).id)<=BigInt(stop))break
-  before='&before='+page.at(-1).id
+  if(page.length<100)break
+  const next=BigInt(page.at(-1).id)
+  if(next>=before)throw Error('Discord pagination stalled')
+  before=next
  }
- return downloaded
 }
-const appId='1580003084501909548'
 
-export async function archive(scope){
+export async function archive(scope,until=Date.now()){
  console.log('Reading Discord channels and active threads')
  await identity()
  const channels=await api('guilds/'+guild+'/channels')
@@ -146,46 +164,14 @@ export async function archive(scope){
   if(t.guild_id!==guild||![10,11,12].includes(t.type))throw Error('Unknown thread')
   scope=t.parent_id
  }
- const selected=channels.filter(c=>[0,2,5,13,15,16].includes(c.type)&&(scope==='all'||c.id===scope))
- if(!selected.length)throw Error('No visible channel')
- const state='Archive state.json', previous=await read(state)
- // Empty folders can remain after a reset. Never overwrite a pre-existing note.
- if(!previous&&(await fs.readdir('.',{recursive:true,withFileTypes:true})).some(e=>!e.isDirectory()))throw Error('Existing archive has no state. Refusing to overwrite.')
- const db=previous?JSON.parse(previous):{created:new Date().toISOString(),notes:{},digests:{}}
- const notes=db.notes
- const validPath=p=>typeof p==='string'&&!p.includes('\\')&&p.split('/').every(part=>part&&part!=='.'&&part!=='..')
- for(const p of Object.keys(db.digests))if(!validPath(p)||!p.endsWith('.md'))throw Error('Invalid note path')
- for(const n of Object.values(notes)){
-  if(!validPath(n.path)||!Object.hasOwn(db.digests,n.path))throw Error('Missing note identity')
-  for(const m of Object.values(n.messages))for(const f of Object.values(m.files)){
-   if(!validPath(f.path))throw Error('Invalid attachment path')
-  }
- }
- if(previous&&db.layout!==2)throw Error('Unexpected archive layout. No files changed.')
- const absent=new Set()
- for(const [path,digest] of Object.entries(db.digests)){
-  const data=await read(path)
-  if(!data)absent.add(path)
-  else if(hash(data)!==digest)throw Error('Archive note changed outside Discord. Stopped to retain both copies.')
- }
- // Some desktop clients hide JSON. When only state remains, rebuild the
- // requested notes, retaining messages that have since disappeared on Discord.
- if(absent.size){
-  const entries=await fs.readdir('.',{recursive:true,withFileTypes:true})
-  const outsideScope=Object.values(notes).some(n=>scope!=='all'&&(n.parent||n.id)!==scope)
-  if(outsideScope||absent.size!==Object.keys(db.digests).length||entries.some(e=>!e.isDirectory()&&path.relative(process.cwd(),path.join(e.parentPath,e.name))!==state))throw Error('Partial archive missing. No files changed.')
-  db.digests={}
- }
- db.layout=2
- let restored=false
+ const log=await syncLog(channels,scope,until)
+ const selected=channels.filter(c=>c.id!==log.channel&&[0,2,5,13,15,16].includes(c.type)&&(scope==='all'||c.id===scope))
+ if(!selected.length)throw Error('No eligible source channel. The log is excluded.')
+ const notes={},expected=[],appended=[],taken=new Set(['discord.md'])
  const update=async(c,parent,folder)=>{
-  console.log(parent?'Reading thread':'Reading channel')
-  const n=notes[c.id]??={id:c.id,messages:{}}
-  Object.assign(n,{name:c.name,parent,folder})
-  if(folder)await fs.mkdir(folder,{recursive:true})
-  if(![15,16].includes(c.type)&&await messages(n))restored=true
-  console.log('Collected '+Object.keys(n.messages).length+' messages')
-  n.synced=new Date().toISOString()
+  const n=notes[c.id]={id:c.id,name:c.name,parent,folder,messages:{},from:log.from(parent||c.id)}
+  await destination(n,taken)
+  if(![15,16].includes(c.type))await messages(n,n.from,until,expected)
  }
  for(const c of selected){
   const category=channels.find(p=>p.id===c.parent_id&&p.type===4)
@@ -194,18 +180,14 @@ export async function archive(scope){
   if([2,13].includes(c.type))continue
   console.log('Reading archived threads')
   const ts=[...active.filter(t=>t.parent_id===c.id),...await threads(c)]
-  for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,folder)
+  for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,threadFolder(notes[c.id]))
  }
- const all=Object.values(notes), taken=new Set(['discord.md']), next={}
- const outputs=new Map()
- for(const n of [...all].sort((a,b)=>Number(!!a.parent)-Number(!!b.parent))){
-  if(n.parent)n.folder=threadFolder(notes[n.parent])
-  const base=location(n.folder,clean(n.name))
-  n.path=base+'.md'
-  for(let i=2;taken.has(n.path.toLowerCase());i++)n.path=base+' ('+i+').md'
-  taken.add(n.path.toLowerCase())
+ const all=Object.values(notes)
+ const origins=new Map(),childrenByID=new Map()
+ for(const n of all)if(n.parent){
+  if(!childrenByID.has(n.parent))childrenByID.set(n.parent,[])
+  childrenByID.get(n.parent).push(n)
  }
- const origins=new Map()
  for(const n of all){
   for(const m of Object.values(n.messages)){
    const t=notes[m.thread||m.id]
@@ -213,16 +195,26 @@ export async function archive(scope){
   }
  }
  for(const n of all){
-  const parent=notes[n.parent], children=all.filter(t=>t.parent===n.id)
-  let body='---\nchannel_id: "'+(n.parent||n.id)+'"\n'+(parent?'thread_id: "'+n.id+'"\n':'')+'created: '+local(stamp(n.id))+'\n---\n'
-  if(parent)body+='↩ '+link(parent,origins.get(n.id))+'\n'
+  const parent=notes[n.parent], children=childrenByID.get(n.id)||[]
   const entries=Object.values(n.messages).map(m=>({id:m.id,m}))
-  // Forum posts and standalone threads can lack a parent message.
-  for(const t of children)if(!origins.has(t.id))entries.push({id:t.id,standalone:t})
+  for(const t of children){
+   const born=Date.parse(stamp(t.id))
+   if(!origins.has(t.id)&&born>=n.from&&born<until)entries.push({id:t.id,standalone:t})
+  }
+  if(!entries.length&&!(parent&&Date.parse(stamp(n.id))>=n.from&&Date.parse(stamp(n.id))<until))continue
+  let body='\n'
+  if(n.fresh){
+   body='---\nchannel_id: "'+(n.parent||n.id)+'"\n'+(parent?'thread_id: "'+n.id+'"\n':'')+'created: '+local(stamp(n.id))+'\n---\n'
+   if(parent){
+    const back=origins.has(n.id)?link(parent,origins.get(n.id)):link(parent)
+    body+='↩ '+back+'\n'
+   }
+  }
   for(const {m,standalone} of entries.sort(order)){
    if(standalone){body+='\n'+link(standalone)+'\n';continue}
-   const date='[[journal/'+day(m.time)+'|'+dateLabel(m.time)+']]'
+   const date='[[03 journal/'+day(m.time)+'|'+dateLabel(m.time)+']]'
    if(m.reply&&n.messages[m.reply])body+='\n↪ [[#^m'+m.reply+'|'+authorLabel(n.messages[m.reply].author)+']]\n'
+   else if(m.reply)body+='\n↪ [Discord](https://discord.com/channels/'+guild+'/'+n.id+'/'+m.reply+')\n'
    body+='\n**'+authorLabel(m.author)+'** '+date+' '+local(m.time).slice(11,16)+' ^m'+m.id+'\n'
    if(m.text)body+='\n'+m.text+'\n'
    for(const f of Object.values(m.files)){
@@ -232,21 +224,14 @@ export async function archive(scope){
    const thread=notes[m.thread||m.id]
    if(thread?.parent===n.id&&origins.get(thread.id)===m.id)body+='\n'+link(thread)+'\n'
   }
-  outputs.set(n.path,body)
+  await fs.mkdir(path.dirname(n.path),{recursive:true})
+  const tail=Buffer.from(body)
+  await fs.appendFile(n.path,tail)
+  appended.push([n.path,tail.length,hash(tail)])
  }
- for(const [path,body] of outputs){
-  if(!db.digests[path]&&await read(path))throw Error('Unmanaged file in destination')
-  await fs.mkdir(path.split('/').slice(0,-1).join('/')||'.',{recursive:true})
-  next[path]=hash(body)
-  if(next[path]!==db.digests[path])await fs.writeFile(path,body)
- }
- const removed=Object.keys(db.digests).filter(p=>!next[p])
- for(const old of removed)await fs.unlink(old)
- const changed=restored||Object.keys({...db.digests,...next}).some(p=>db.digests[p]!==next[p])
- db.digests=next
- await fs.writeFile(state,JSON.stringify(db))
- const expected={...next,[state]:hash(await read(state))}
- for(const n of all)for(const m of Object.values(n.messages))for(const f of Object.values(m.files))expected[assetFile(f)]=f.digest
- console.log('Archive contains '+all.length+' channel and thread notes.')
- return {changed,expected,removed}
+ const count=all.reduce((sum,n)=>sum+Object.keys(n.messages).length,0)
+ const touched=all.filter(n=>n.parent&&(Object.keys(n.messages).length||origins.has(n.id)||
+  (Date.parse(stamp(n.id))>=n.from&&Date.parse(stamp(n.id))<until))).length
+ const confirm=await log.begin(count,touched)
+ return {changed:appended.length>0,expected,appended,removed:[],confirm}
 }

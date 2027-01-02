@@ -83,6 +83,7 @@ async function client(phase){
  }
  return {configure,sync,folder:fireflies?dir:path.join(dir,archiveRoot)}
 }
+const until=Date.now()
 const first=await client('Vault download')
 await fs.mkdir(first.folder,{recursive:true})
 process.chdir(first.folder)
@@ -97,20 +98,25 @@ async function deliverMeetings(){
   throw Error(status?.[0]||'Could not read Fireflies or prepare the archive. No vault upload attempted.')
  }
 }
-const {changed,expected,removed,pending=false,report}=fireflies?await deliverMeetings():await archive(env.SCOPE)
-if(!fireflies||changed){
+const {changed,expected,removed,pending=false,report,confirm,appended=[]}=fireflies?await deliverMeetings():await archive(env.SCOPE,until)
+if(changed){
  if(tool&&env.SCOPE!=='soundbites')throw Error('Review is read-only')
  first.configure('bidirectional')
  await first.sync('Archive upload')
 }
-const verify=fireflies&&!changed?first:await client('Independent download')
-// Fireflies already supplies [path, checksum] pairs. The Discord archive supplies a path-keyed object.
+const verify=!changed?first:await client('Independent download')
+// Check only the newly appended text and the assets from this run.
+for(const [file,size,digest] of appended){
+ const bytes=await fs.readFile(path.join(verify.folder,file)).catch(()=>null)
+ if(!bytes||bytes.length<size||createHash('sha256').update(bytes.subarray(-size)).digest('hex')!==digest)throw Error('Could not verify the new messages')
+}
 const filesToVerify=Array.isArray(expected)?expected:Object.entries(expected)
 for(const [file,digest] of filesToVerify){
  const bytes=await fs.readFile(path.join(verify.folder,file)).catch(()=>null)
  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('Remote archive verification failed')
 }
 for(const file of removed)if(await fs.stat(path.join(verify.folder,file)).catch(()=>null))throw Error('Old path still exists')
+if(confirm)await confirm()
 console.log('Verified delivery to parishka.')
 if(report){
  try{await (await import('./report.mjs')).sendReport(report)}
