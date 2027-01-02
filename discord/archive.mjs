@@ -6,10 +6,9 @@ import {syncLog,boundary} from './sync-log.mjs'
 import {appendDaily,local,day} from './daily.mjs'
 
 export const archiveRoot='01 archive/discord'
-const images='vault/assets/images'
-const imageExt=/\.(avif|bmp|gif|heic|heif|ico|jpe?g|jfif|png|apng|svg|tiff?|webp)$/i
-const isImage=a=>a.content_type?.startsWith('image/')||imageExt.test(a.filename)
-const assetLink=f=>f.image?images+'/'+path.basename(f.path):f.daily?'vault/assets/discord/'+path.basename(f.path):archiveRoot+'/'+f.path
+// Isolate incoming assets so a single screenshot never selects the image
+// library, Fireflies audio or existing project media for synchronisation.
+const assetLink=f=>'vault/assets/discord/'+f.path
 const assetFile=f=>path.relative(archiveRoot,assetLink(f))
 function attachmentLink(f){
  const embed=/\.(png|webp|gif|jpe?g|bmp|avif|svg|mp3|ogg|m4a|flac|mp4|wav|webm|mov|mkv|pdf)$/i.test(f.path)
@@ -117,30 +116,14 @@ async function destination(n,taken){
  throw Error('No unique note path')
 }
 
-async function messages(n,from,until,expected){
+async function messages(n,from,until){
  const lower=boundary(from),upper=boundary(until)
  let before=upper
  while(before>lower){
   const page=await api('channels/'+n.id+'/messages?limit=100&before='+before)
   for(const m of page){
    if(BigInt(m.id)<lower||BigInt(m.id)>=upper||m.author.id===app||m.type===6||m.type===21)continue
-   const files={}
-   for(const a of m.attachments){
-    const url=new URL(a.url)
-    if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
-    const file={name:a.filename,path:isImage(a)||n.daily?attachmentName(a):location(n.folder,attachmentName(a)),image:isImage(a),daily:n.daily}
-    const {bytes,type}=await download(url,a)
-    if(type==='image/png'&&a.content_type==='image/webp')file.path=file.path.replace(/\.webp$/i,'.png')
-    const dest=assetFile(file),existing=await read(dest)
-    if(existing&&!existing.equals(bytes))throw Error('Attachment name collision')
-    if(!existing){
-     await fs.mkdir(path.dirname(dest),{recursive:true})
-     await fs.writeFile(dest,bytes,{flag:'wx'})
-    }
-    expected.push([dest,hash(bytes)])
-    files[a.id]=file
-   }
-   n.messages[m.id]={id:m.id,time:m.timestamp,author:m.member?.nick||m.author.global_name||m.author.username,text:m.content,files,reply:m.type===19?m.message_reference?.message_id:undefined,
+   n.messages[m.id]={id:m.id,time:m.timestamp,author:m.member?.nick||m.author.global_name||m.author.username,text:m.content,attachments:m.attachments||[],files:{},reply:m.type===19?m.message_reference?.message_id:undefined,
     thread:m.thread?.id||(m.type===18?m.message_reference?.channel_id:undefined)}
   }
   if(page.length<100)break
@@ -150,14 +133,37 @@ async function messages(n,from,until,expected){
  }
 }
 
-export async function archive(scope,until=Date.now()){
+async function saveAttachments(m,expected){
+ for(const a of m.attachments){
+  const url=new URL(a.url)
+  if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
+  const file={name:a.filename,path:attachmentName(a)}
+  const {bytes,type}=await download(url,a)
+  if(type==='image/png'&&a.content_type==='image/webp')file.path=file.path.replace(/\.webp$/i,'.png')
+  const dest=assetFile(file),existing=await read(dest)
+  if(existing&&!existing.equals(bytes))throw Error('Attachment name collision')
+  if(!existing){
+   await fs.mkdir(path.dirname(dest),{recursive:true})
+   await fs.writeFile(dest,bytes,{flag:'wx'})
+   expected.push([dest,hash(bytes)])
+  }
+  m.files[a.id]=file
+ }
+}
+
+// Finish the Discord time window, including log access, before starting
+// any Obsidian client. The same batch is used for the actual delivery.
+export async function collect(scope,until=Date.now()){
  console.log('Reading Discord channels and active threads')
  await identity()
  const channels=await api('guilds/'+guild+'/channels')
  const active=(await api('guilds/'+guild+'/threads/active')).threads
  if(scope!=='all'&&!channels.some(c=>c.id===scope)){
   if(!/^\d{16,20}$/.test(scope))throw Error('Invalid scope')
-  const t=await api('channels/'+scope)
+  const t=await api('channels/'+scope).catch(e=>{
+   if(e.status===403)throw Error('The bot cannot access the selected Discord channel or thread. Check View Channel and thread access. No Obsidian sync started.')
+   throw e
+  })
   if(t.guild_id!==guild||![10,11,12].includes(t.type))throw Error('Unknown thread')
   scope=t.parent_id
  }
@@ -167,12 +173,11 @@ export async function archive(scope,until=Date.now()){
  const journals=channels.filter(c=>c.type===0&&c.name==='daily-notes')
  if(journals.length>1&&journals.some(c=>selected.includes(c)))throw Error('Multiple #daily-notes channels. Cannot choose a journal source.')
  const dailyID=journals[0]?.id
- const notes={},expected=[],appended=[],taken=new Set(['discord.md'])
+ const notes={}
  const update=async(c,parent,folder)=>{
   const n=notes[c.id]={id:c.id,name:c.name,parent,folder,messages:{},from:log.from(parent||c.id)}
   n.daily=(parent||c.id)===dailyID
-  if(!n.daily)await destination(n,taken)
-  if(![15,16].includes(c.type))await messages(n,n.from,until,expected)
+  if(![15,16].includes(c.type))await messages(n,n.from,until)
  }
  for(const c of selected){
   const category=channels.find(p=>p.id===c.parent_id&&p.type===4)
@@ -181,9 +186,34 @@ export async function archive(scope,until=Date.now()){
   if([2,13].includes(c.type))continue
   console.log('Reading archived threads')
   const ts=[...active.filter(t=>t.parent_id===c.id),...await threads(c)]
-  for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,c.id===dailyID?'':threadFolder(notes[c.id]))
+  for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,'')
  }
  const all=Object.values(notes)
+ const freshThread=n=>n.parent&&Date.parse(stamp(n.id))>=n.from&&Date.parse(stamp(n.id))<until
+ let count=0,touched=0,daily=false,regular=false,assets=false
+ for(const n of all){
+  const batch=Object.values(n.messages)
+  count+=batch.length
+  if(n.parent&&(batch.length||freshThread(n)))touched++
+  if(batch.some(m=>m.attachments.length))assets=true
+  if(n.daily){
+   if(batch.some(m=>m.text||m.attachments.length||m.reply||n.parent))daily=true
+  }else if(batch.length||freshThread(n))regular=true
+ }
+ const confirm=await log.begin(count,touched)
+ return {notes,until,daily,regular,assets,confirm}
+}
+
+export async function archive({notes,until,confirm}){
+ const all=Object.values(notes)
+ const expected=[],appended=[],taken=new Set(['discord.md'])
+ for(const n of all){
+  if(!n.daily){
+   if(n.parent)n.folder=threadFolder(notes[n.parent])
+   await destination(n,taken)
+  }
+  for(const m of Object.values(n.messages))await saveAttachments(m,expected)
+ }
  const writing=[]
  for(const n of all)if(n.daily){
   for(const m of Object.values(n.messages)){
@@ -241,9 +271,5 @@ export async function archive(scope,until=Date.now()){
   await fs.appendFile(n.path,tail)
   appended.push([n.path,tail.length,hash(tail)])
  }
- const count=all.reduce((sum,n)=>sum+Object.keys(n.messages).length,0)
- const touched=all.filter(n=>n.parent&&(Object.keys(n.messages).length||origins.has(n.id)||
-  (Date.parse(stamp(n.id))>=n.from&&Date.parse(stamp(n.id))<until))).length
- const confirm=await log.begin(count,touched)
  return {changed:appended.length>0,expected,appended,removed:[],confirm}
 }
