@@ -3,24 +3,21 @@ import {posix as path} from 'node:path'
 import {createHash} from 'node:crypto'
 import {api,app,guild,identity} from './api.mjs'
 import {syncLog,boundary} from './sync-log.mjs'
+import {appendDaily,local,day} from './daily.mjs'
 
 export const archiveRoot='01 archive/discord'
 const images='vault/assets/images'
 const imageExt=/\.(avif|bmp|gif|heic|heif|ico|jpe?g|jfif|png|apng|svg|tiff?|webp)$/i
 const isImage=a=>a.content_type?.startsWith('image/')||imageExt.test(a.filename)
-const assetLink=f=>f.image?images+'/'+path.basename(f.path):archiveRoot+'/'+f.path
+const assetLink=f=>f.image?images+'/'+path.basename(f.path):f.daily?'vault/assets/discord/'+path.basename(f.path):archiveRoot+'/'+f.path
 const assetFile=f=>path.relative(archiveRoot,assetLink(f))
+function attachmentLink(f){
+ const embed=/\.(png|webp|gif|jpe?g|bmp|avif|svg|mp3|ogg|m4a|flac|mp4|wav|webm|mov|mkv|pdf)$/i.test(f.path)
+ return (embed?'!':'')+'[['+assetLink(f)+(embed?'':'|'+clean(f.name))+']]'
+}
 const threadFolder=parent=>parent.path.slice(0,-3)+' threads'
 const clean=s=>s.normalize('NFC').replace(/[\\/:*?"<>|#^[\]\x00-\x1f]/g,'-').replace(/^[. ]+|[. ]+$/g,'').replace(/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i,'_$&').slice(0,60)||'Untitled'
 const stamp=id=>new Date(Number(BigInt(id)>>22n)+1420070400000).toISOString()
-const local=t=>new Date(Date.parse(t)+7200000).toISOString().slice(0,-1)+'+02:00'
-const day=t=>{
- const d=new Date(local(t).slice(0,10)+'T00:00Z'), th=new Date(d)
- th.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7))
- const week=Math.ceil(((th-Date.UTC(th.getUTCFullYear(),0,1))/86400000+1)/7)
- const fmt=o=>d.toLocaleDateString('en-GB',{timeZone:'UTC',...o})
- return local(t).slice(0,7).replace('-','')+' · '+d.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()]+' · '+fmt({weekday:'long'})+' '+String(week).padStart(2,'0')
-}
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const read=async p=>fs.readFile(p).catch(e=>{if(e.code!=='ENOENT')throw e})
 const link=(n,id)=>'[['+archiveRoot+'/'+n.path.slice(0,-3)+(id?'#^m'+id:'')+'|'+clean(n.name)+']]'
@@ -131,7 +128,7 @@ async function messages(n,from,until,expected){
    for(const a of m.attachments){
     const url=new URL(a.url)
     if(url.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname))throw Error('Unexpected attachment host')
-    const file={path:isImage(a)?attachmentName(a):location(n.folder,attachmentName(a)),image:isImage(a)}
+    const file={name:a.filename,path:isImage(a)||n.daily?attachmentName(a):location(n.folder,attachmentName(a)),image:isImage(a),daily:n.daily}
     const {bytes,type}=await download(url,a)
     if(type==='image/png'&&a.content_type==='image/webp')file.path=file.path.replace(/\.webp$/i,'.png')
     const dest=assetFile(file),existing=await read(dest)
@@ -167,10 +164,14 @@ export async function archive(scope,until=Date.now()){
  const log=await syncLog(channels,scope,until)
  const selected=channels.filter(c=>c.id!==log.channel&&[0,2,5,13,15,16].includes(c.type)&&(scope==='all'||c.id===scope))
  if(!selected.length)throw Error('No eligible source channel. The log is excluded.')
+ const journals=channels.filter(c=>c.type===0&&c.name==='daily-notes')
+ if(journals.length>1&&journals.some(c=>selected.includes(c)))throw Error('Multiple #daily-notes channels. Cannot choose a journal source.')
+ const dailyID=journals[0]?.id
  const notes={},expected=[],appended=[],taken=new Set(['discord.md'])
  const update=async(c,parent,folder)=>{
   const n=notes[c.id]={id:c.id,name:c.name,parent,folder,messages:{},from:log.from(parent||c.id)}
-  await destination(n,taken)
+  n.daily=(parent||c.id)===dailyID
+  if(!n.daily)await destination(n,taken)
   if(![15,16].includes(c.type))await messages(n,n.from,until,expected)
  }
  for(const c of selected){
@@ -180,9 +181,22 @@ export async function archive(scope,until=Date.now()){
   if([2,13].includes(c.type))continue
   console.log('Reading archived threads')
   const ts=[...active.filter(t=>t.parent_id===c.id),...await threads(c)]
-  for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,threadFolder(notes[c.id]))
+  for(const t of new Map(ts.map(t=>[t.id,t])).values())await update(t,c.id,c.id===dailyID?'':threadFolder(notes[c.id]))
  }
  const all=Object.values(notes)
+ const writing=[]
+ for(const n of all)if(n.daily){
+  for(const m of Object.values(n.messages)){
+   const lines=[]
+   const url='https://discord.com/channels/'+guild+'/'+n.id
+   if(n.parent)lines.push('↳ ['+clean(n.name)+']('+url+'/'+m.id+')')
+   if(m.reply)lines.push('↪ [Reply]('+url+'/'+m.reply+')')
+   if(m.text)lines.push(m.text)
+   for(const f of Object.values(m.files))lines.push(attachmentLink(f))
+   if(lines.length)writing.push({id:m.id,time:m.time,text:lines.join('\n\n')})
+  }
+ }
+ if(writing.length)await appendDaily(archiveRoot,writing.sort(order),appended)
  const origins=new Map(),childrenByID=new Map()
  for(const n of all)if(n.parent){
   if(!childrenByID.has(n.parent))childrenByID.set(n.parent,[])
@@ -195,6 +209,7 @@ export async function archive(scope,until=Date.now()){
   }
  }
  for(const n of all){
+  if(n.daily)continue
   const parent=notes[n.parent], children=childrenByID.get(n.id)||[]
   const entries=Object.values(n.messages).map(m=>({id:m.id,m}))
   for(const t of children){
@@ -217,10 +232,7 @@ export async function archive(scope,until=Date.now()){
    else if(m.reply)body+='\n↪ [Discord](https://discord.com/channels/'+guild+'/'+n.id+'/'+m.reply+')\n'
    body+='\n**'+authorLabel(m.author)+'** '+date+' '+local(m.time).slice(11,16)+' ^m'+m.id+'\n'
    if(m.text)body+='\n'+m.text+'\n'
-   for(const f of Object.values(m.files)){
-    const embed=/\.(png|webp|gif|jpe?g|bmp|avif|svg|mp3|ogg|m4a|flac|mp4|wav|webm|mov|mkv|pdf)$/i.test(f.path)
-    body+='\n'+(embed?'!':'')+'[['+assetLink(f)+(embed?'':'|'+clean(f.name))+']]\n'
-   }
+   for(const f of Object.values(m.files))body+='\n'+attachmentLink(f)+'\n'
    const thread=notes[m.thread||m.id]
    if(thread?.parent===n.id&&origins.get(thread.id)===m.id)body+='\n'+link(thread)+'\n'
   }
